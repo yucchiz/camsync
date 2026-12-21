@@ -235,7 +235,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   color: var(--text-secondary);
   font-size: 13px;
 }
-.field input, .field textarea, .field-group input {
+.field input, .field textarea, .field-group input, .history-filter input[type="search"] {
   width: 100%;
   min-height: 44px;
   padding: 11px 12px;
@@ -511,7 +511,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 }
 
 @media (min-width: 390px) {
-  .history-toolbar { grid-template-columns: repeat(3, 1fr); }
+  .history-toolbar { grid-template-columns: repeat(2, 1fr); }
 }
 
 @media (max-width: 340px) {
@@ -529,3 +529,14 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
     transition-duration: .01ms !important;
   }
 }
+
+.history-filter {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 10px;
+}
+.history-filter > input, .history-filter > label:first-child { grid-column: 1 / -1; }
+.history-filter label { display: flex; align-items: center; gap: 6px; }
+.history-filter input[type="checkbox"] { width: 20px; height: 20px; }
+#historyMatches { color: var(--text-muted); font-size: 14px; }

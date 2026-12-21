@@ -1,8 +1,9 @@
+import { createHistoryView } from './history-view.mjs';
+import { packArchive, unpackArchive, isArchive } from './lib/archive.mjs';
 import {
   calculateDrift,
   calculateTimeOffset,
   formatCompactDateTime,
-  formatRecordDateTime as formatRecordDateTimeOrNull,
   normalizeExtractRange,
   pad2,
   validateExtractRange,
@@ -25,6 +26,7 @@ import {
   getRecord,
   listAllAttachments,
   listAttachments,
+  readArchiveSnapshot,
   replaceAllRecords,
   updateRecord,
 } from './lib/storage.mjs';
@@ -64,7 +66,7 @@ import { normalizeReleaseNotes } from './lib/release-notes.mjs';
 import { readItem, writeItem } from './lib/safe-storage.mjs';
 import { describePersistence, formatStorageUsage } from './lib/storage-info.mjs';
 
-const APP_VERSION = '2.9.1';
+const APP_VERSION = '2.10.0';
 const DIRECTION_LABELS = {
   ahead: 'カメラ時刻が進んでいます',
   behind: 'カメラ時刻が遅れています',
@@ -157,6 +159,7 @@ let editingRecordId = null;
 let editingBaseResult = null;
 let pendingDuplicateRecord = null;
 let pendingRestoreRecords = null;
+let pendingFiles = new Map();
 let dialogReturnFocus = null;
 let waitingWorker = null;
 let isDirty = false;
@@ -202,10 +205,6 @@ function formatHms(date) {
 
 function formatDateInput(date) {
   return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
-}
-
-function formatRecordDateTime(timestamp) {
-  return formatRecordDateTimeOrNull(timestamp) ?? '日時不明';
 }
 
 function hideToast() {
@@ -658,23 +657,6 @@ function handleTabKey(event) {
   switchScreen(tabs[next].dataset.screen, { focus: true });
 }
 
-function historyMeta(record) {
-  const rows = [];
-  if (record.location) rows.push(`設置場所: ${record.location}`);
-  if (record.viewDate) rows.push(`閲覧日: ${record.viewDate}`);
-  if (record.extractDate) {
-    const start = `${record.extractDate}${record.extractStartTime ? ` ${record.extractStartTime}` : ''}`;
-    const end = record.extractEndDate || record.extractEndTime
-      ? `${record.extractEndDate ? `${record.extractEndDate} ` : ''}${record.extractEndTime || ''}`
-      : '';
-    rows.push(`抽出: ${start}${end ? `〜${end}` : ''}`);
-  }
-  if (record.witnessName) rows.push(`立会人: ${record.witnessName}${record.witnessAge ? ` (${record.witnessAge}歳)` : ''}`);
-  rows.push(`基準: ${record.refTime}　カメラ: ${record.camTime}`);
-  if (record.notes) rows.push(`補足: ${record.notes}`);
-  return rows.join('\n');
-}
-
 function makeButton(label, className, onClick) {
   const button = document.createElement('button');
   button.type = 'button';
@@ -780,9 +762,9 @@ async function refreshStorageCard() {
 async function describeAttachmentUsage() {
   try {
     const attachments = (await listAllAttachments()).filter((item) => !recordDeleter.isPending(item.recordId));
-    if (attachments.length === 0) return '添付ファイル：なし（添付は端末内にだけ保存され、全件バックアップには含まれません）';
+    if (attachments.length === 0) return '添付ファイル：なし（添付は端末内にだけ保存され、JSONには含まれません）';
     const total = attachments.reduce((sum, item) => sum + item.size, 0);
-    return `添付ファイル：${formatRecordCount(attachments.length)}（合計 ${formatFileSize(total)}）。端末内にだけ保存され、全件バックアップには含まれません。`;
+    return `添付ファイル：${formatRecordCount(attachments.length)}（合計 ${formatFileSize(total)}）。端末内にだけ保存され、JSONには含まれません。`;
   } catch (error) {
     console.warn('添付ファイルの使用量を取得できませんでした', error);
     return '添付ファイル：確認できません';
@@ -819,10 +801,14 @@ function renderAttachmentNotice(total) {
     return;
   }
   notice.textContent = total === null
-    ? '添付ファイルの件数を確認できませんでした。全件バックアップに添付ファイルは含まれません。'
-    : `全件バックアップに添付ファイルは含まれません（現在 ${formatRecordCount(total)}）。必要な添付は各記録の「編集」から1件ずつ保存してください。`;
+    ? '添付ファイルの件数を確認できませんでした。JSONに添付ファイルは含まれません。'
+    : `添付 ${formatRecordCount(total)}。写真・PDFも残すには「添付込み保存」を選んでください。`;
   notice.hidden = false;
 }
+
+const updateList = createHistoryView({
+  el, makeButton, formatRecordCount, openEditModal, exportMarkdown, removeRecord,
+});
 
 let historyRenderGeneration = 0;
 
@@ -843,49 +829,11 @@ async function renderHistory() {
     lastHistoryCount = records.length;
     renderBackupStatus(records.length);
     el('clearAllBtn').hidden = records.length === 0;
-    const fragment = document.createDocumentFragment();
-    if (records.length === 0) {
-      const empty = document.createElement('p');
-      empty.className = 'history-empty';
-      empty.textContent = '記録はまだありません';
-      fragment.append(empty);
-    }
-    for (const record of records) {
-      const article = document.createElement('article');
-      article.className = 'history-item';
-      const header = document.createElement('div');
-      header.className = 'history-header';
-      const date = document.createElement('time');
-      date.className = 'history-date';
-      date.textContent = formatRecordDateTime(record.timestamp);
-      const diff = document.createElement('span');
-      const direction = Object.hasOwn(DIRECTION_LABELS, record.direction) ? record.direction : 'exact';
-      diff.className = `history-diff ${direction}`;
-      diff.textContent = record.displayVal || '誤差不明';
-      header.append(date, diff);
-      const meta = document.createElement('p');
-      meta.className = 'history-meta';
-      meta.textContent = historyMeta(record);
-      const attachmentCount = attachmentCounts.get(record.id) ?? 0;
-      const attachmentLine = document.createElement('p');
-      attachmentLine.className = 'history-attachments';
-      attachmentLine.textContent = `添付ファイル：${formatRecordCount(attachmentCount)}`;
-      attachmentLine.hidden = attachmentCount === 0;
-      const actions = document.createElement('div');
-      actions.className = 'history-actions';
-      actions.append(
-        makeButton('編集', '', (event) => openEditModal(record.id, event.currentTarget)),
-        makeButton('MD出力', '', () => exportMarkdown(record.id)),
-        makeButton('削除', 'delete-btn', () => removeRecord(record.id)),
-      );
-      article.append(header, meta, attachmentLine, actions);
-      fragment.append(article);
-    }
-    el('historyList').replaceChildren(fragment);
+    updateList(records, attachments === null ? null : attachmentCounts);
   } catch (error) {
     if (generation !== historyRenderGeneration) return;
     console.error(error);
-    el('historyList').replaceChildren();
+    updateList([], null);
     showToast('履歴の読み込みに失敗しました', true);
   }
 }
@@ -932,10 +880,10 @@ async function undoRemoveRecord() {
 async function attachmentLossNote() {
   try {
     const count = (await listAllAttachments()).length;
-    return count > 0 ? `添付ファイル${count}件もすべて削除されます（全件バックアップには含まれていません）。\n` : '';
+    return count > 0 ? `添付ファイル${count}件もすべて削除されます（復元時は選んだファイルの内容だけが残ります）。\n` : '';
   } catch (error) {
     console.warn('添付ファイルの件数を確認できませんでした', error);
-    return '添付ファイルがある場合は、それもすべて削除されます（全件バックアップには含まれていません）。\n';
+    return '添付ファイルがある場合は、それもすべて削除されます（復元時は選んだファイルの内容だけが残ります）。\n';
   }
 }
 
@@ -1412,37 +1360,57 @@ async function forceAddDuplicate() {
   }
 }
 
-async function backupAllRecords() {
+async function backupAllRecords(includeFiles = false) {
+  const button = el(includeFiles ? 'archiveBtn' : 'backupAllBtn');
+  button.disabled = true;
   try {
     await recordDeleter.flush();
-    const records = await getAllRecords();
+    const snapshot = includeFiles ? await readArchiveSnapshot() : { records: await getAllRecords() };
+    const { records } = snapshot;
     const backup = await createBackup(records, { appVersion: APP_VERSION });
-    const filename = `camsync_backup_${formatCompactDateTime(new Date(), { seconds: true })}.json`;
-    downloadText(filename, serializeBackup(backup), 'application/json;charset=utf-8');
+    const name = `camsync_backup_${formatCompactDateTime(new Date(), { seconds: true })}`;
+    if (includeFiles) {
+      const archive = await packArchive(backup, snapshot.attachments, snapshot.blobs);
+      downloadBlob(`${name}.camsync`, archive, 30000);
+    } else {
+      const json = serializeBackup(backup);
+      if (new Blob([json]).size > MAX_BACKUP_BYTES) throw new Error('記録が10 MiBを超えています');
+      downloadText(`${name}.json`, json, 'application/json;charset=utf-8');
+    }
     saveBackupMeta(localStore, createBackupMeta({ backedUpAt: Date.now(), recordCount: records.length }));
     renderBackupStatus(records.length);
     showToast(`${records.length}件をバックアップしました`);
   } catch (error) {
     console.error(error);
     showToast(formatCaughtError(error, 'バックアップに失敗しました'), true);
+  } finally {
+    button.disabled = false;
   }
 }
 
 async function prepareRestore(file) {
+  const button = el('restoreBackupBtn');
+  if (button.disabled) return;
+  button.disabled = true;
   try {
-    const text = await readFileText(file, MAX_BACKUP_BYTES);
-    const backup = await parseBackup(text);
+    const backup = await isArchive(file)
+      ? await unpackArchive(file)
+      : await parseBackup(await readFileText(file, MAX_BACKUP_BYTES));
+    pendingFiles = backup.groups ?? new Map();
     pendingRestoreRecords = backup.records;
-    el('restoreSummary').textContent = `${backup.records.length}件の記録を検証しました。追加するか、現在の履歴を全件置換するか選択してください。`;
+    el('restoreSummary').textContent = `${backup.records.length}件の記録と添付${backup.fileCount ?? 0}件を検証しました。追加時は重複する記録の添付もスキップします。追加するか、現在の履歴を全件置換するか選択してください。`;
     openDialog(el('restoreDialog'), { initialFocus: el('restoreCancelBtn'), returnFocus: el('restoreBackupBtn') });
   } catch (error) {
     console.error(error);
     showToast(formatCaughtError(error, 'バックアップを読み取れません'), true);
+  } finally {
+    button.disabled = false;
   }
 }
 
 function closeRestoreDialog() {
   pendingRestoreRecords = null;
+  pendingFiles = new Map();
   closeDialog(el('restoreDialog'));
 }
 
@@ -1452,7 +1420,10 @@ async function restoreMerge() {
     await recordDeleter.flush();
     const existing = await getAllRecords();
     const plan = createRestorePlan(pendingRestoreRecords, existing, { mode: 'merge' });
-    await bulkAddRecords(plan.records);
+    // 追加時は新しいIDが振られるので、重複を除いた元の順序で添付を渡す。
+    const skipped = new Set(plan.duplicates.map(({ sourceIndex }) => sourceIndex));
+    const files = pendingRestoreRecords.filter((_, i) => !skipped.has(i)).map(({ id }) => pendingFiles.get(id));
+    await bulkAddRecords(plan.records, { files });
     const message = `${plan.records.length}件を追加、${plan.duplicates.length}件の重複をスキップしました`;
     closeRestoreDialog();
     await renderHistory();
@@ -1471,7 +1442,7 @@ async function restoreReplace() {
   if (!window.confirm(`現在の履歴を削除し、${pendingRestoreRecords.length}件で置き換えます。\n${attachmentNote}${backupNote}\nよろしいですか？`)) return;
   try {
     const plan = createRestorePlan(pendingRestoreRecords, [], { mode: 'replace' });
-    await replaceAllRecords(plan.records);
+    await replaceAllRecords(plan.records, { files: plan.records.map(({ id }) => pendingFiles.get(id)) });
     const count = plan.records.length;
     closeRestoreDialog();
     await renderHistory();
@@ -1744,7 +1715,8 @@ function bindEvents() {
     if (file) await importMarkdownFile(file);
     event.target.value = '';
   });
-  el('backupAllBtn').addEventListener('click', backupAllRecords);
+  el('backupAllBtn').addEventListener('click', () => backupAllRecords());
+  el('archiveBtn').addEventListener('click', () => backupAllRecords(true));
   el('restoreBackupBtn').addEventListener('click', () => el('restoreFileInput').click());
   el('restoreFileInput').addEventListener('change', async (event) => {
     const [file] = event.target.files;

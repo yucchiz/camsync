@@ -22,7 +22,7 @@
   <div class="app" id="appRoot">
     <header class="app-header">
       <div class="app-title">Cam<span>Sync</span></div>
-      <div class="app-version" id="appVersion">v2.9.1</div>
+      <div class="app-version" id="appVersion">v2.10</div>
     </header>
 
     <div class="update-banner" id="updateBanner" role="status" hidden>
@@ -189,7 +189,7 @@
 
       <section id="screen-history" class="screen" role="tabpanel" aria-labelledby="tab-history" hidden>
         <input type="file" id="importFileInput" accept=".md,text/markdown" hidden>
-        <input type="file" id="restoreFileInput" accept=".json,application/json" hidden>
+        <input type="file" id="restoreFileInput" accept=".camsync,.json,application/json" hidden>
         <section class="history-capacity" aria-labelledby="historyCapacityTitle">
           <h2 id="historyCapacityTitle" class="history-capacity-title">履歴の保存状況</h2>
           <p id="historyCapacitySummary" class="history-capacity-summary">保存済み：0件 / 10,000件 ／ 推定バックアップ容量：0.00 MiB / 10.00 MiB</p>
@@ -198,14 +198,21 @@
           <p id="historyBackupStatus" class="history-backup-status">最終バックアップ：未実施</p>
           <p id="historyBackupNotice" class="history-capacity-warning level-warning" role="status" aria-live="polite"
             aria-atomic="true" hidden></p>
-          <p class="history-capacity-note">復元可能な全件バックアップの上限に対する目安です。端末の保存容量上限ではありません。</p>
+          <p class="history-capacity-note">容量は記録部分の目安です。添付込みは合計256 MiBまで。検索中もバックアップ・全件削除は全履歴が対象です。</p>
           <p id="historyAttachmentNotice" class="history-attachment-notice" hidden></p>
         </section>
         <div class="history-toolbar" aria-label="履歴の入出力">
           <button type="button" class="toolbar-btn" id="importMarkdownBtn">MDインポート</button>
-          <button type="button" class="toolbar-btn" id="backupAllBtn">全件バックアップ</button>
+          <button type="button" class="toolbar-btn" id="backupAllBtn">記録のみ保存（JSON）</button>
+          <button type="button" class="toolbar-btn" id="archiveBtn">添付込み保存</button>
           <button type="button" class="toolbar-btn" id="restoreBackupBtn">バックアップ復元</button>
         </div>
+        <section class="card history-filter" aria-label="履歴の絞り込み">
+          <label for="historyQuery">履歴を検索</label>
+          <input type="search" id="historyQuery" placeholder="設置場所・日付・立会人・補足など" maxlength="200" autocomplete="off">
+          <label><input type="checkbox" id="attachedOnly"> 添付ありのみ</label>
+          <span role="status" id="historyMatches"></span>
+        </section>
         <div id="historyList"></div>
         <button type="button" class="danger-outline-btn" id="clearAllBtn">すべての履歴を削除</button>
       </section>
@@ -214,7 +221,7 @@
         <section class="card">
           <h2 class="card-title">通信と個人情報の保護</h2>
           <p>このアプリの通信は、管理者が公開したアプリ本体の更新を受け取る一方向だけです。入力した記録、設置場所や立会人などの個人情報、添付ファイルは、このブラウザの中（端末内）にだけ保存され、インターネットへ送信されません。サーバー、アカウント、アクセス解析は使用していません。</p>
-          <p>記録が端末の外へ出るのは、ご自身で「MD出力」「全件バックアップ」や添付ファイルの「保存」「共有」を行ったときだけです。取り出したファイルは適切に管理してください。</p>
+          <p>記録が端末の外へ出るのは、ご自身で「MD出力」「記録のみ保存」「添付込み保存」や添付ファイルの「保存」「共有」を行ったときだけです。取り出したファイルは適切に管理してください。</p>
         </section>
         <section class="card">
           <h2 class="card-title">CamSyncについて</h2>
@@ -223,7 +230,7 @@
         <section class="card">
           <h2 class="card-title">データ保持</h2>
           <p>PWAの通常更新はアプリ本体のキャッシュだけを交換します。Safariの「Webサイトデータを削除」や端末初期化では履歴も失われるため、重要な記録は全件バックアップしてください。</p>
-          <p class="info-paragraph">記録に添付した写真・PDFも端末内のIndexedDBにだけ保存され、外部へ送信されません。全件バックアップとMD出力には添付ファイルは含まれず、全件置換で復元すると添付はすべて削除されます。必要な添付は、記録の編集画面から1件ずつ保存または共有してください。</p>
+          <p class="info-paragraph">記録に添付した写真・PDFも端末内のIndexedDBにだけ保存され、外部へ送信されません。「添付込み保存」（.camsync、最大256 MiB）で写真・PDFも保存できます。JSONとMDは記録のみです。全件置換では、選んだファイルの内容だけが残ります。</p>
         </section>
         <section class="card" id="storageCard">
           <h2 class="card-title">保存領域</h2>
@@ -294,7 +301,7 @@
       </div>
       <section class="attachment-section" id="attachmentSection" aria-labelledby="attachmentTitle">
         <h3 class="attachment-title" id="attachmentTitle">添付ファイル</h3>
-        <p class="attachment-note">添付ファイルの追加・削除はその場で保存されます（下の「保存」ボタンは記録情報だけに使います）。添付は端末内にだけ保存され、全件バックアップとMD出力には含まれません。</p>
+        <p class="attachment-note">添付ファイルの追加・削除はその場で保存されます（下の「保存」ボタンは記録情報だけに使います）。添付は端末内にだけ保存され、JSONとMD出力には含まれません。写真・PDFも残すには「添付込み保存」を選んでください。</p>
         <p class="attachment-note">JPEG・PNG・WebP・HEIC/HEIF画像とPDF。1ファイル10MiBまで、1記録10件まで。</p>
         <ul class="attachment-list" id="attachmentList" aria-label="添付ファイルの一覧"></ul>
         <p class="attachment-status" id="attachmentStatus" role="status" aria-live="polite" hidden></p>

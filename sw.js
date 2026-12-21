@@ -1,17 +1,18 @@
 const CACHE_PREFIX = 'camsync-';
-const CACHE_NAME = 'camsync-v23';
+const CACHE_NAME = 'camsync-v24';
 // 更新案内と更新直後のお知らせに表示する、この版の主な更新内容（利用者向けに短く、5件まで）。
 const RELEASE_NOTES = [
-  '記録に写真・PDFを添付できるようになりました',
-  '入力途中の内容を自動で下書き保存します',
-  '削除した記録を直後なら元に戻せます',
-  '明るい表示に対応し、タブの並びを変更しました',
+  '写真・PDFもまとめて保存・復元できるようになりました',
+  '履歴をキーワードや添付の有無で絞り込めます',
 ];
 const APP_SHELL = [
   './',
   './index.html',
   './styles.css',
   './app.mjs',
+  './history-view.mjs',
+  './lib/history.mjs',
+  './lib/archive.mjs',
   './lib/result.mjs',
   './lib/time.mjs',
   './lib/record.mjs',

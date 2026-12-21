@@ -341,3 +341,21 @@ test('parseBackupの上限オプションは不正値をTypeErrorで拒否する
     { name: 'TypeError', message: 'maxRecords must be a non-negative safe integer' },
   );
 });
+
+test('添付込み保存は記録との対応を保ち、改変・欠落・余分なデータを拒否する', async () => {
+  const { packArchive, unpackArchive } = await import('../lib/archive.mjs');
+  const backup = await createBackup([makeRecord()], { appVersion: '2.10.0' });
+  const file = new Blob(['%PDF-1.4\n']);
+  const item = { id: 1, recordId: 7, name: '報告.pdf', createdAt: 123 };
+  const archive = await packArchive(backup, [item], [{ id: 1, blob: file }]);
+  const restored = await unpackArchive(archive);
+  assert.deepEqual(restored.records, backup.records);
+  const [attachment] = restored.groups.get(7);
+  assert.equal(attachment.name, item.name);
+  assert.equal(await attachment.blob.text(), await file.text());
+  await assert.rejects(unpackArchive(archive.slice(0, -1)));
+  await assert.rejects(unpackArchive(new Blob([archive, 'x'])));
+  await assert.rejects(unpackArchive(new Blob([archive.slice(0, -1), 'x'])));
+  await assert.rejects(packArchive(backup, [item], []));
+  await assert.rejects(packArchive(backup, [item], [{ id: 1, blob: new Blob(['invalid']) }]));
+});

@@ -143,9 +143,10 @@ test('添付の選択は許可した種類だけを提示し、SVGやHTMLを含�
   assert.deepEqual(accept.sort(), ['application/pdf', 'image/heic', 'image/heif', 'image/jpeg', 'image/png', 'image/webp']);
 });
 
-test('添付はバックアップ対象外であることと、即時保存であることを明示する', () => {
+test('添付はJSON対象外であることと、即時保存であることを明示する', () => {
   assert.match(indexHtml, /id="historyAttachmentNotice"/);
-  assert.match(appScript, /全件バックアップに添付ファイルは含まれません/);
+  assert.match(appScript, /JSONに添付ファイルは含まれません/);
+  assert.match(indexHtml, /id="archiveBtn">添付込み保存/);
   assert.match(indexHtml, /添付ファイルの追加・削除はその場で保存されます/);
 });
 
