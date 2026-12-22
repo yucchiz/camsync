@@ -13,7 +13,7 @@ import { createDeferredRecordDeleter, getAllRecords, listAllAttachments } from '
 import { describePersistence, formatStorageUsage } from './lib/storage-info.mjs';
 import { createKeyboardViewportTracker, resolveVisibleAppHeight } from './lib/viewport.mjs';
 
-const APP_VERSION = '2.10.0';
+const APP_VERSION = '2.11.0';
 
 // 下書き・バックアップ情報は端末内の localStorage にだけ保存する。使えない環境では null。
 const localStore = (() => {
