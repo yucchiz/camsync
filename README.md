@@ -201,8 +201,22 @@ python3 -m http.server 8000
 .
 ├── index.html         # セマンティックな画面構造
 ├── styles.css        # レスポンシブ表示とアクセシビリティ
-├── app.mjs           # DOM連携と画面制御
+├── app.mjs           # 起動、画面切替、画面間の連携、viewport補正
+├── views/
+│   ├── calculator-view.mjs # 時刻固定、誤差計算、新規保存、下書き
+│   ├── time-calc-view.mjs  # 独立した時間電卓
+│   ├── history-view.mjs    # 履歴表示、絞り込み、削除と取り消し
+│   ├── editor-view.mjs     # 編集ダイアログと添付欄の連携
+│   ├── attachment-view.mjs # 添付一覧、追加、プレビュー、保存、共有、削除
+│   ├── backup-view.mjs     # 容量表示、全件保存、復元、全件削除
+│   ├── markdown-view.mjs   # Markdown入出力と重複確認
+│   └── update-view.mjs     # Service Worker登録、更新案内、更新操作
+├── ui/
+│   ├── record-form.mjs     # 作成・編集共通の入力欄、抽出期間補助、エラー表示
+│   └── ui.mjs              # 通知、ダイアログ、時刻入力、ファイル操作などの共通処理
 ├── lib/
+│   ├── archive.mjs   # 添付込み保存と復元
+│   ├── history.mjs   # 履歴の絞り込みと表示文
 │   ├── time.mjs      # 誤差・時間電卓・抽出期間の純粋関数
 │   ├── record.mjs    # 記録の正規化と検証
 │   ├── markdown.mjs  # Markdown入出力
@@ -216,21 +230,27 @@ python3 -m http.server 8000
 │   ├── release-notes.mjs # 更新案内に表示する更新内容の整形
 │   ├── safe-storage.mjs # localStorageを例外なしで扱う補助
 │   └── viewport.mjs  # iOSキーボード表示後のviewport補正
-├── test/             # Node標準テストと旧形式fixture
+├── test/             # 直下に統合テスト、依存関係検査、モバイルテスト
+│   ├── views/        # 画面ごとのテスト
+│   ├── ui/           # 共通UIのテスト
+│   ├── lib/          # データ処理のテスト
+│   ├── helpers/      # テスト用のDOM・IndexedDBと検査用の補助コード
+│   └── fixtures/     # Markdownの旧形式・現行形式のサンプル
 ├── manifest.json     # PWAメタデータ
 ├── sw.js             # キャッシュ更新とオフライン動作
 └── icons/            # SVG、PNG、maskable、Apple用アイコン
 ```
+
+`app.mjs` が各画面を初期化します。`views/` は他の画面、共通UI、データ処理を参照できます。`ui/` は共通UIとデータ処理、`lib/` は同じディレクトリ内のモジュールを参照できます。`test/dependencies.test.mjs` が静的な依存関係の向きと循環を検査します。
 
 ## 開発時の確認
 
 自動テストと静的チェック:
 
 ```sh
-node --test test/*.test.mjs
-node --check app.mjs
+node --test 'test/**/*.test.mjs'
 node --check sw.js
-for f in lib/*.mjs; do node --check "$f"; done
+for f in *.mjs views/*.mjs ui/*.mjs lib/*.mjs test/*.mjs test/*/*.mjs; do node --check "$f" || exit 1; done
 python3 -m json.tool manifest.json >/dev/null
 git diff --check
 ```

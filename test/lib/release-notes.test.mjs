@@ -5,7 +5,7 @@ import {
   MAX_RELEASE_NOTES,
   MAX_RELEASE_NOTE_LENGTH,
   normalizeReleaseNotes,
-} from '../lib/release-notes.mjs';
+} from '../../lib/release-notes.mjs';
 
 test('文字列の一覧を前後の空白を除いて返す', () => {
   assert.deepEqual(normalizeReleaseNotes([' 添付に対応 ', '下書き保存']), ['添付に対応', '下書き保存']);

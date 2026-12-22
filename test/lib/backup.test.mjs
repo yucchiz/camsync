@@ -15,7 +15,7 @@ import {
   estimateSerializedBackupBytes,
   parseBackup,
   serializeBackup,
-} from '../lib/backup.mjs';
+} from '../../lib/backup.mjs';
 
 function makeRecord(overrides = {}) {
   return {
@@ -343,7 +343,7 @@ test('parseBackupの上限オプションは不正値をTypeErrorで拒否する
 });
 
 test('添付込み保存は記録との対応を保ち、改変・欠落・余分なデータを拒否する', async () => {
-  const { packArchive, unpackArchive } = await import('../lib/archive.mjs');
+  const { packArchive, unpackArchive } = await import('../../lib/archive.mjs');
   const backup = await createBackup([makeRecord()], { appVersion: '2.10.0' });
   const file = new Blob(['%PDF-1.4\n']);
   const item = { id: 1, recordId: 7, name: '報告.pdf', createdAt: 123 };

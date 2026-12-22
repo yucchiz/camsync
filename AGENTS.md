@@ -19,9 +19,10 @@ CamSync は、防犯カメラの表示時刻と端末時計を比較し、誤差
 
 - `index.html`: 画面構造のマークアップのみ。インラインのスクリプトとスタイルは持たず、CSP を `<meta>` で宣言する。許可は `'self'` のみで、例外は添付画像のプレビュー用の `img-src blob:` と `data:` だけ。
 - `styles.css`: レスポンシブ表示とアクセシビリティのスタイル。色は `:root` の CSS 変数で定義し、`prefers-color-scheme` でライト／ダークを切り替える。個別ルールに色を直書きせず、文字は 13px 以上にする（`test/ui-shell.test.mjs` が検査する）。
-- `app.mjs`: DOM 連携、画面切替、イベント登録、ダイアログ、Service Worker 登録と更新案内。`APP_VERSION` を持つ。
+- `app.mjs`: 起動、画面切替、画面間の連携、viewport 補正。`APP_VERSION` を持つ。
 - `lib/*.mjs`: DOM に依存しない ES モジュール。Node のテストから直接読み込める。
-- `test/*.test.mjs`: Node 組み込みテストランナーのテスト。`test/fixtures/` に旧形式・現行形式の Markdown fixture を置く。
+- `views/` は機能ごとの画面、`ui/` は共通UI。参照先は `app.mjs` → `views/` → `ui/` → `lib/` の順で、同じ層と下位層を許可する。循環参照は禁止。
+- `test/`: 統合テストと依存関係の検査は直下、個別テストは `test/views/`・`test/ui/`・`test/lib/`、補助コードは `test/helpers/` に置く。`test/fixtures/` に旧形式・現行形式の Markdown fixture を置く。
 - `sw.js`: バージョン管理されたアプリシェルのキャッシュとオフライン動作。アプリシェルは install 時に作ったキャッシュだけから cache-first で返し、稼働中のキャッシュを fetch で上書きしない（版の混在を防ぐため）。
 - `manifest.json`: PWA インストール用メタデータ。
 - `icons/`: SVG、PNG、maskable、Apple 用のアプリケーションアイコン。
@@ -44,7 +45,10 @@ CamSync は、防犯カメラの表示時刻と端末時計を比較し、誤差
 - `lib/storage-info.mjs`: 永続化の状態と使用量の表示文（`describePersistence`、`formatStorageUsage`）。
 - `lib/release-notes.mjs`: Service Worker から受け取った更新内容を表示用に整える `normalizeReleaseNotes`（5 件、各 80 文字まで）。
 - `lib/safe-storage.mjs`: `localStorage` を例外なしで扱う `readItem`、`writeItem`、`removeItem`。
-- `app.mjs`: フォーム要素 ID の対応表 `FORM_FIELD_IDS`（作成・編集）、ダイアログ開閉の `openDialog`／`closeDialog`／`bindDialogKeys`、誤差計算フロー（`lockClock`、`calculateCameraDrift`、`saveCurrentRecord`）、時間電卓（`runTimeCalculator`）、履歴（`renderHistory`、編集モーダル、個別削除の取り消し `removeRecord`／`undoRemoveRecord` と `recordDeleter`）、添付（`renderAttachmentList`、`attachSelectedFiles`、`previewAttachment`／`closeAttachmentPreview`、`saveAttachmentToDevice`、`shareAttachment`、`removeAttachment`）、入出力（`exportMarkdown`、`importMarkdownFile`、`backupAllRecords`、`prepareRestore`、`restoreMerge`、`restoreReplace`）。
+- `ui/ui.mjs` は通知・ダイアログ・入力補助・ダウンロードなどの共通処理、`ui/record-form.mjs` は作成・編集共通の `FORM_FIELD_IDS`、フォームの読み取り、入力エラー表示と抽出期間補助を持つ。
+- `views/calculator-view.mjs` は誤差計算・新規保存・下書き、`views/time-calc-view.mjs` は独立した時間電卓を担当する。
+- `views/history-view.mjs` は一覧の描画・検索・削除と取り消し、`views/editor-view.mjs` は編集ダイアログ、`views/attachment-view.mjs` は添付欄とプレビューを担当する。削除猶予は `app.mjs` の `recordDeleter` を共有する。
+- `views/backup-view.mjs` は容量・バックアップ状態・全件保存と復元・全件削除、`views/markdown-view.mjs` は個別入出力と重複確認、`views/update-view.mjs` は Service Worker 登録・更新案内・更新操作を担当する。
 
 `lib/` の検証系関数は例外を投げず `{ ok: true, value }` または `{ ok: false, errors: [{ code, field, message }] }` を返します。新しい検証もこの形に揃えてください。時間電卓は記録の永続化から分離したままにします。
 
@@ -65,10 +69,9 @@ python3 -m http.server 8000
 `http://localhost:8000/` を開いてください。自動テストと静的チェックは次のとおりです。
 
 ```sh
-node --test test/*.test.mjs
-node --check app.mjs
+node --test 'test/**/*.test.mjs'
 node --check sw.js
-for f in lib/*.mjs; do node --check "$f"; done
+for f in *.mjs views/*.mjs ui/*.mjs lib/*.mjs test/*.mjs test/*/*.mjs; do node --check "$f" || exit 1; done
 python3 -m json.tool manifest.json >/dev/null
 git diff --check
 ```
@@ -81,7 +84,7 @@ git diff --check
 
 インデントはスペース 2 つです。JavaScript は ES モジュール（`.mjs`）で、関数と変数は `camelCase`、定数は `UPPER_SNAKE_CASE`、CSS クラスは kebab-case を使います。短く単一目的の関数と、ブラウザネイティブ API を優先してください。説明が必要な抽象化は避けます。
 
-ユーザー制御の値は `textContent` または DOM 生成で描画します。保存データやインポートデータを `innerHTML` に挿入してはなりません。CSP がインラインのスクリプト・スタイル・イベント属性を禁止しているため、操作は `app.mjs` の `addEventListener` で登録し、スタイルは `styles.css` に置いてください。
+ユーザー制御の値は `textContent` または DOM 生成で描画します。保存データやインポートデータを `innerHTML` に挿入してはなりません。CSP がインラインのスクリプト・スタイル・イベント属性を禁止しているため、操作は `app.mjs` と各画面モジュールの `addEventListener` で登録し、スタイルは `styles.css` に置いてください。
 
 ## テストガイドライン
 
@@ -95,7 +98,7 @@ git diff --check
 - 添付の追加（複数・一部失敗・上限・容量不足）、プレビューと blob URL の解放、保存・共有、削除、記録の削除と取り消しで添付が残ること、全件削除・全件置換で添付が残らないこと
 - 時刻計算機の独立性
 
-`lib/` を変更・追加する場合は、先に失敗するテストを `test/<module>.test.mjs` に追加してください。変更を出荷するために失敗しているテストを無効化してはなりません。
+`lib/` を変更・追加する場合は、先に失敗するテストを `test/lib/<module>.test.mjs` に追加してください。変更を出荷するために失敗しているテストを無効化してはなりません。
 
 ## アーキテクチャの方針
 

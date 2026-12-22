@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { FORM_FIELD_ORDER, groupFormErrors } from '../lib/form-errors.mjs';
+import { FORM_FIELD_ORDER, groupFormErrors } from '../../lib/form-errors.mjs';
 
 const err = (field, message, code = 'x') => ({ code, field, message });
 

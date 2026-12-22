@@ -3,6 +3,8 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
 
+import { collectModuleGraph } from './helpers/module-graph.mjs';
+
 const source = await readFile(new URL('../sw.js', import.meta.url), 'utf8');
 const SCOPE = 'https://example.test/camsync/';
 
@@ -132,22 +134,8 @@ test('オフラインでキャッシュに無い静的アセットは失敗し�
   assert.equal(response, `shell:${new URL('./index.html', SCOPE).href}`);
 });
 
-// app.mjs から静的 import を再帰的にたどり、読み込まれるモジュールの一覧を返す。
 async function collectImportedModules(entry) {
-  const root = new URL('../', import.meta.url);
-  const seen = new Set();
-  const queue = [entry];
-  while (queue.length > 0) {
-    const path = queue.shift();
-    if (seen.has(path)) continue;
-    seen.add(path);
-    const code = await readFile(new URL(path, root), 'utf8');
-    for (const match of code.matchAll(/(?:^|\n)\s*(?:import|export)\s[^;]*?from\s*'(\.{1,2}\/[^']+)'/g)) {
-      const resolved = new URL(match[1], new URL(path, root)).href.slice(root.href.length);
-      queue.push(resolved);
-    }
-  }
-  return [...seen];
+  return [...(await collectModuleGraph(entry)).keys()];
 }
 
 function appShellEntries() {
@@ -164,9 +152,18 @@ test('APP_SHELL はapp.mjsから読み込まれるすべてのモジュールを
   assert.deepEqual(missing, []);
 });
 
-test('APP_SHELL のlibモジュールはすべて実在する', async () => {
-  const libs = appShellEntries().filter((path) => path.startsWith('lib/'));
-  for (const path of libs) {
+test('オフラインでも全画面の依存モジュールがキャッシュから返る', async () => {
+  const worker = loadServiceWorker({ network: async () => assert.fail('通信が発生しました') });
+  await worker.install();
+  for (const path of await collectImportedModules('app.mjs')) {
+    const url = new URL(path, SCOPE).href;
+    assert.equal(await worker.request(url), `shell:${url}`);
+  }
+});
+
+test('APP_SHELL のモジュールはすべて実在する', async () => {
+  const modules = appShellEntries().filter((path) => path.endsWith('.mjs'));
+  for (const path of modules) {
     await assert.doesNotReject(readFile(new URL(`../${path}`, import.meta.url)), path);
   }
 });

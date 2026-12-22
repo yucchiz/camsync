@@ -9,7 +9,7 @@ import {
   normalizeExtractRange,
   pad2,
   validateExtractRange
-} from '../lib/time.mjs';
+} from '../../lib/time.mjs';
 
 test('calculateDrift calculates exact, ahead, and behind values', () => {
   assert.deepEqual(calculateDrift('12:00:00', '12:00:00'), {

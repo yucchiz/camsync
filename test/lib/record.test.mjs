@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { FIELD_LIMITS, RECORD_KEYS, canonicalizeRecord, validateRecord } from '../lib/record.mjs';
+import { FIELD_LIMITS, RECORD_KEYS, canonicalizeRecord, validateRecord } from '../../lib/record.mjs';
 
 function validRecord(overrides = {}) {
   return {

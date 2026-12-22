@@ -4,7 +4,7 @@ import test from 'node:test';
 import {
   createKeyboardViewportTracker,
   resolveVisibleAppHeight,
-} from '../lib/viewport.mjs';
+} from '../../lib/viewport.mjs';
 
 test('キーボード表示中はvisual viewportのパンを相殺しない', () => {
   const tracker = createKeyboardViewportTracker(844);

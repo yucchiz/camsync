@@ -6,9 +6,9 @@ import {
   MAX_MARKDOWN_BYTES,
   parseMarkdownRecord,
   serializeRecordToMarkdown
-} from '../lib/markdown.mjs';
+} from '../../lib/markdown.mjs';
 
-const fixtureUrl = (name) => new URL(`./fixtures/${name}`, import.meta.url);
+const fixtureUrl = (name) => new URL(`../fixtures/${name}`, import.meta.url);
 
 test('parseMarkdownRecord accepts current cross-day output', async () => {
   const markdown = await readFile(fixtureUrl('current-cross-day.md'), 'utf8');

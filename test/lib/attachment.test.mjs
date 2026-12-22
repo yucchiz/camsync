@@ -9,7 +9,7 @@ import {
   normalizeAttachmentFileName,
   prepareAttachment,
   validateAttachment,
-} from '../lib/attachment.mjs';
+} from '../../lib/attachment.mjs';
 
 const ascii = (text) => [...text].map((char) => char.charCodeAt(0));
 

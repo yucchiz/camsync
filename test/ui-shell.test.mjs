@@ -1,10 +1,18 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import test from 'node:test';
 
-const [indexHtml, appScript, styles, readme, serviceWorker] = await Promise.all([
+const root = new URL('../', import.meta.url);
+const screens = ['app.mjs'];
+for (const dir of ['views', 'ui']) {
+  for (const file of await readdir(new URL(dir, root))) {
+    if (file.endsWith('.mjs')) screens.push(`${dir}/${file}`);
+  }
+}
+const appScript = (await Promise.all(screens.map((file) => readFile(new URL(file, root), 'utf8')))).join('\n');
+
+const [indexHtml, styles, readme, serviceWorker] = await Promise.all([
   readFile(new URL('../index.html', import.meta.url), 'utf8'),
-  readFile(new URL('../app.mjs', import.meta.url), 'utf8'),
   readFile(new URL('../styles.css', import.meta.url), 'utf8'),
   readFile(new URL('../README.md', import.meta.url), 'utf8'),
   readFile(new URL('../sw.js', import.meta.url), 'utf8'),
@@ -71,7 +79,7 @@ test('新しいサービスワーカーはHTTPキャッシュを再検証して�
   assert.match(serviceWorker, /'\.\/lib\/viewport\.mjs'/);
 });
 
-test('app.mjsが参照する固定IDはindex.htmlに存在する', () => {
+test('画面モジュールが参照する固定IDはindex.htmlに存在する', () => {
   const ids = new Set([...appScript.matchAll(/\bel\('([A-Za-z0-9_-]+)'\)/g)].map((match) => match[1]));
   const missing = [...ids].filter((id) => !indexHtml.includes(`id="${id}"`));
   assert.deepEqual(missing, []);
@@ -153,7 +161,7 @@ test('添付はJSON対象外であることと、即時保存であることを�
 test('プレビュー用のblob URLは解放する', () => {
   assert.match(appScript, /URL\.createObjectURL\(/);
   const body = (name) => {
-    const match = appScript.match(new RegExp(`function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n\\}`));
+    const match = appScript.match(new RegExp(`^([ ]*)(?:async )?function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n\\1\\}`, 'm'));
     assert.ok(match, `${name}関数が必要です`);
     return match[0];
   };

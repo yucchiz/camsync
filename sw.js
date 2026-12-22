@@ -1,16 +1,24 @@
 const CACHE_PREFIX = 'camsync-';
-const CACHE_NAME = 'camsync-v24';
+const CACHE_NAME = 'camsync-v26';
 // 更新案内と更新直後のお知らせに表示する、この版の主な更新内容（利用者向けに短く、5件まで）。
 const RELEASE_NOTES = [
-  '写真・PDFもまとめて保存・復元できるようになりました',
-  '履歴をキーワードや添付の有無で絞り込めます',
+  '履歴の検索結果の件数が正しく表示されない問題を修正しました',
 ];
 const APP_SHELL = [
   './',
   './index.html',
   './styles.css',
   './app.mjs',
-  './history-view.mjs',
+  './views/attachment-view.mjs',
+  './views/backup-view.mjs',
+  './views/calculator-view.mjs',
+  './views/editor-view.mjs',
+  './views/history-view.mjs',
+  './views/markdown-view.mjs',
+  './views/time-calc-view.mjs',
+  './views/update-view.mjs',
+  './ui/record-form.mjs',
+  './ui/ui.mjs',
   './lib/history.mjs',
   './lib/archive.mjs',
   './lib/result.mjs',

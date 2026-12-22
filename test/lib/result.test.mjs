@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { error, failure, success } from '../lib/result.mjs';
+import { error, failure, success } from '../../lib/result.mjs';
 
 test('error builds a code, field, and message object', () => {
   assert.deepEqual(error('invalid_time', 'refTime', '時刻が正しくありません'), {

@@ -10,7 +10,7 @@ import {
   parseDraft,
   saveDraft,
   serializeDraft
-} from '../lib/draft.mjs';
+} from '../../lib/draft.mjs';
 
 const NOW = Date.UTC(2026, 10, 15, 3, 0, 0);
 

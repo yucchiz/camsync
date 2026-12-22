@@ -8,7 +8,7 @@ import {
   loadBackupMeta,
   parseBackupMeta,
   saveBackupMeta
-} from '../lib/backup-status.mjs';
+} from '../../lib/backup-status.mjs';
 
 const BACKED_UP_AT = new Date(2026, 10, 15, 9, 5, 30).getTime();
 

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { describePersistence, formatStorageUsage } from '../lib/storage-info.mjs';
+import { describePersistence, formatStorageUsage } from '../../lib/storage-info.mjs';
 
 test('永続化の状態を表示用に変換する', () => {
   assert.equal(describePersistence(true).state, 'granted');
