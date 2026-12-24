@@ -87,8 +87,7 @@ function renderHistoryCapacityState(capacity) {
 }
 
 export function createBackupView({ appVersion, localStore, flushDeletes, renderHistory, showToast }) {
-  let pendingRestoreRecords = null;
-  let pendingFiles = new Map();
+  let pendingRestore = null;
   let lastHistoryCount = 0;
 
   function renderBackupStatus(count) {
@@ -165,8 +164,7 @@ export function createBackupView({ appVersion, localStore, flushDeletes, renderH
       const backup = await isArchive(file)
         ? await unpackArchive(file)
         : await parseBackup(await readFileText(file, MAX_BACKUP_BYTES));
-      pendingFiles = backup.groups ?? new Map();
-      pendingRestoreRecords = backup.records;
+      pendingRestore = backup;
       el('restoreSummary').textContent = `${backup.records.length}件の記録と添付${backup.fileCount ?? 0}件を検証しました。追加時は重複する記録の添付もスキップします。追加するか、現在の履歴を全件置換するか選択してください。`;
       openDialog(el('restoreDialog'), { initialFocus: el('restoreCancelBtn'), returnFocus: el('restoreBackupBtn') });
     } catch (error) {
@@ -178,21 +176,20 @@ export function createBackupView({ appVersion, localStore, flushDeletes, renderH
   }
 
   function closeRestoreDialog() {
-    pendingRestoreRecords = null;
-    pendingFiles = new Map();
+    pendingRestore = null;
     closeDialog(el('restoreDialog'));
   }
 
   async function restoreMerge() {
-    if (!pendingRestoreRecords) return;
+    if (!pendingRestore) return;
     try {
       await flushDeletes();
       const existing = await getAllRecords();
-      const plan = createRestorePlan(pendingRestoreRecords, existing, { mode: 'merge' });
-      // 新しいIDで保存するため、重複を除いた元の順序で記録と添付を対応させる。
-      const skipped = new Set(plan.duplicates.map(({ sourceIndex }) => sourceIndex));
-      const files = pendingRestoreRecords.filter((_, i) => !skipped.has(i)).map(({ id }) => pendingFiles.get(id));
-      await bulkAddRecords(plan.records, { files });
+      const plan = createRestorePlan(pendingRestore.records, existing, {
+        mode: 'merge',
+        groups: pendingRestore.groups,
+      });
+      await bulkAddRecords(plan.records, { files: plan.files });
       const message = `${plan.records.length}件を追加、${plan.duplicates.length}件の重複をスキップしました`;
       closeRestoreDialog();
       await renderHistory();
@@ -204,14 +201,17 @@ export function createBackupView({ appVersion, localStore, flushDeletes, renderH
   }
 
   async function restoreReplace() {
-    if (!pendingRestoreRecords) return;
+    if (!pendingRestore) return;
     await flushDeletes();
     const attachmentNote = await attachmentLossNote();
     const backupNote = describeBackupStatus(loadBackupMeta(localStore), lastHistoryCount).confirmNote;
-    if (!window.confirm(`現在の履歴を削除し、${pendingRestoreRecords.length}件で置き換えます。\n${attachmentNote}${backupNote}\nよろしいですか？`)) return;
+    if (!window.confirm(`現在の履歴を削除し、${pendingRestore.records.length}件で置き換えます。\n${attachmentNote}${backupNote}\nよろしいですか？`)) return;
     try {
-      const plan = createRestorePlan(pendingRestoreRecords, [], { mode: 'replace' });
-      await replaceAllRecords(plan.records, { files: plan.records.map(({ id }) => pendingFiles.get(id)) });
+      const plan = createRestorePlan(pendingRestore.records, [], {
+        mode: 'replace',
+        groups: pendingRestore.groups,
+      });
+      await replaceAllRecords(plan.records, { files: plan.files });
       const count = plan.records.length;
       closeRestoreDialog();
       await renderHistory();

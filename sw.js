@@ -1,8 +1,8 @@
 const CACHE_PREFIX = 'camsync-';
-const CACHE_NAME = 'camsync-v27';
+const CACHE_NAME = 'camsync-v28';
 // 更新案内と更新直後のお知らせに表示する、この版の主な更新内容（利用者向けに短く、5件まで）。
 const RELEASE_NOTES = [
-  '履歴の検索結果の件数が正しく表示されない問題を修正しました',
+  'バックアップ復元時に記録と添付を対応付ける内部処理を整理しました',
 ];
 const APP_SHELL = [
   './',

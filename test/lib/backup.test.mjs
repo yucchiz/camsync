@@ -152,17 +152,41 @@ test('追加復元は既存・入力内重複を除き、置換復元は全件�
   const existing = [makeRecord({ id: 1 })];
   const duplicate = makeRecord({ id: 20 });
   const fresh = makeRecord({ id: 21, notes: '別記録' });
+  const duplicateFiles = [{ name: 'duplicate.pdf' }];
+  const freshFiles = [{ name: 'fresh.pdf' }];
+  const groups = new Map([
+    [duplicate.id, duplicateFiles],
+    [fresh.id, freshFiles],
+  ]);
 
   const merge = createRestorePlan([duplicate, fresh, { ...fresh, id: 22 }], existing, {
     mode: 'merge',
+    groups,
   });
   assert.deepEqual(merge.records.map((record) => record.notes), ['別記録']);
+  assert.deepEqual(merge.files, [freshFiles]);
   assert.equal(merge.duplicates.length, 2);
   assert.equal('id' in merge.records[0], false);
 
-  const replace = createRestorePlan([duplicate, fresh], existing, { mode: 'replace' });
+  const replace = createRestorePlan([duplicate, fresh], existing, { mode: 'replace', groups });
   assert.deepEqual(replace.records, [duplicate, fresh]);
+  assert.deepEqual(replace.files, [duplicateFiles, freshFiles]);
   assert.equal(replace.duplicates.length, 0);
+});
+
+test('復元計画は添付グループ省略時と添付なし記録の位置を保持する', () => {
+  const first = makeRecord({ id: 30, notes: '添付あり' });
+  const second = makeRecord({ id: 31, notes: '添付なし' });
+  const firstFiles = [{ name: 'first.pdf' }];
+
+  const withGroups = createRestorePlan([first, second], [], {
+    mode: 'merge',
+    groups: new Map([[first.id, firstFiles]]),
+  });
+  assert.deepEqual(withGroups.files, [firstFiles, undefined]);
+
+  const withoutGroups = createRestorePlan([first, second], [], { mode: 'merge' });
+  assert.deepEqual(withoutGroups.files, [undefined, undefined]);
 });
 
 test('全件バックアップはiOSの秒付き抽出時刻を分に正規化して通す', async () => {

@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { packArchive } from '../../lib/archive.mjs';
+import { createBackup } from '../../lib/backup.mjs';
+import { addRecord, getAllRecords, listAllAttachments } from '../../lib/storage.mjs';
+import { createFakeIndexedDB } from '../helpers/fake-indexeddb.mjs';
 import { createBackupView, formatBackupMib } from '../../views/backup-view.mjs';
 import { createMarkdownView } from '../../views/markdown-view.mjs';
 import { installDocument } from '../helpers/view-fixture.mjs';
@@ -43,4 +47,46 @@ test('Markdown画面は入出力と重複確認の操作を登録する', async 
   assert.equal(click.mock.callCount(), 1);
   await el('duplicateCancelBtn').click();
   assert.equal(el('duplicateDialog').hidden, true);
+});
+
+test('添付込みの追加では重複を飛ばして新IDに紐付け、置換では元IDに戻す', async (t) => {
+  const el = installDocument(t);
+  globalThis.indexedDB = createFakeIndexedDB();
+  globalThis.window = { confirm: () => true };
+  t.after(() => {
+    delete globalThis.indexedDB;
+    delete globalThis.window;
+  });
+  createBackupView({
+    appVersion: '2.10.0',
+    localStore: null,
+    flushDeletes: async () => {},
+    renderHistory: async () => {},
+    showToast() {},
+  });
+
+  const record = {
+    timestamp: 1_786_406_445_678, refTime: '12:34:05', camTime: '12:36:05',
+    diffSec: 120, direction: 'ahead', displayVal: '+2分0秒', location: '入口',
+  };
+  await addRecord(record);
+  const backup = await createBackup([
+    { ...record, id: 10 },
+    { ...record, id: 20, location: '裏口' },
+  ], { appVersion: '2.10.0' });
+  const items = backup.records.map(({ id }) => ({ id, recordId: id, name: id + '.pdf', createdAt: 123 }));
+  const archive = await packArchive(backup, items, items.map(({ id }) => ({ id, blob: new Blob(['%PDF-1.4']) })));
+
+  async function restore(button) {
+    el('restoreFileInput').files = [archive];
+    await el('restoreFileInput').dispatch('change');
+    await el(button).click();
+    return (await listAllAttachments()).map(({ recordId, name }) => [recordId, name]);
+  }
+
+  const added = await restore('restoreMergeBtn');
+  const fresh = (await getAllRecords()).find(({ location }) => location === '裏口');
+  assert.notEqual(fresh.id, 20);
+  assert.deepEqual(added, [[fresh.id, '20.pdf']]);
+  assert.deepEqual(await restore('restoreReplaceBtn'), [[10, '10.pdf'], [20, '20.pdf']]);
 });
