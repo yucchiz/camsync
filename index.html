@@ -22,7 +22,7 @@
   <div class="app" id="appRoot">
     <header class="app-header">
       <div class="app-title">Cam<span>Sync</span></div>
-      <div class="app-version" id="appVersion">v2.11</div>
+      <div class="app-version" id="appVersion">v2.12</div>
     </header>
 
     <div class="update-banner" id="updateBanner" role="status" hidden>
@@ -190,47 +190,36 @@
       <section id="screen-history" class="screen" role="tabpanel" aria-labelledby="tab-history" hidden>
         <input type="file" id="importFileInput" accept=".md,text/markdown" hidden>
         <input type="file" id="restoreFileInput" accept=".camsync,.json,application/json" hidden>
-        <section class="history-capacity" aria-labelledby="historyCapacityTitle">
-          <h2 id="historyCapacityTitle" class="history-capacity-title">履歴の保存状況</h2>
-          <p id="historyCapacitySummary" class="history-capacity-summary">保存済み：0件 / 10,000件 ／ 推定バックアップ容量：0.00 MiB / 10.00 MiB</p>
-          <p id="historyCapacityWarning" class="history-capacity-warning" role="status" aria-live="polite"
-            aria-atomic="true" hidden></p>
-          <p id="historyBackupStatus" class="history-backup-status">最終バックアップ：未実施</p>
-          <p id="historyBackupNotice" class="history-capacity-warning level-warning" role="status" aria-live="polite"
-            aria-atomic="true" hidden></p>
-          <p class="history-capacity-note">容量は記録部分の目安です。添付込みは合計256 MiBまで。検索中もバックアップ・全件削除は全履歴が対象です。</p>
-          <p id="historyAttachmentNotice" class="history-attachment-notice" hidden></p>
-        </section>
-        <div class="history-toolbar" aria-label="履歴の入出力">
-          <button type="button" class="toolbar-btn" id="importMarkdownBtn">MDインポート</button>
-          <button type="button" class="toolbar-btn" id="backupAllBtn">記録のみ保存（JSON）</button>
-          <button type="button" class="toolbar-btn" id="archiveBtn">添付込み保存</button>
-          <button type="button" class="toolbar-btn" id="restoreBackupBtn">バックアップ復元</button>
-        </div>
-        <section class="card history-filter" aria-label="履歴の絞り込み">
-          <label for="historyQuery">履歴を検索</label>
-          <input type="search" id="historyQuery" placeholder="設置場所・日付・立会人・補足など" maxlength="200" autocomplete="off">
-          <label><input type="checkbox" id="attachedOnly"> 添付ありのみ</label>
+        <div class="history-heading">
+          <h2>記録一覧</h2>
           <span role="status" id="historyMatches"></span>
-        </section>
+          <button type="button" id="historyMenuBtn" aria-label="記録のメニュー" aria-haspopup="dialog">⋮</button>
+        </div>
+        <div class="history-filter">
+          <label class="sr-only" for="historyQuery">記録を検索</label>
+          <input type="search" id="historyQuery" aria-description="設置場所・日付・立会人・補足など" placeholder="記録を検索" maxlength="200" autocomplete="off">
+          <button type="button" class="secondary-btn" id="filterBtn" aria-expanded="false" aria-controls="filterOptions">絞り込み</button>
+          <label id="filterOptions" hidden><input type="checkbox" id="attachedOnly"> 写真・PDFありのみ</label>
+        </div>
+        <p id="historyCapacityWarning" class="history-capacity-warning" role="status" hidden></p>
+        <p id="historyBackupNotice" class="history-capacity-warning level-warning" role="status" hidden></p>
         <div id="historyList"></div>
-        <button type="button" class="danger-outline-btn" id="clearAllBtn">すべての履歴を削除</button>
       </section>
 
       <section id="screen-info" class="screen" role="tabpanel" aria-labelledby="tab-info" hidden>
         <section class="card">
           <h2 class="card-title">通信と個人情報の保護</h2>
           <p>このアプリの通信は、管理者が公開したアプリ本体の更新を受け取る一方向だけです。入力した記録、設置場所や立会人などの個人情報、添付ファイルは、このブラウザの中（端末内）にだけ保存され、インターネットへ送信されません。サーバー、アカウント、アクセス解析は使用していません。</p>
-          <p>記録が端末の外へ出るのは、ご自身で「MD出力」「記録のみ保存」「添付込み保存」や添付ファイルの「保存」「共有」を行ったときだけです。取り出したファイルは適切に管理してください。</p>
+          <p>保存・共有したファイルには個人情報が含まれることがあります。保管場所や共有先にご注意ください。</p>
         </section>
         <section class="card">
           <h2 class="card-title">CamSyncについて</h2>
-          <p>防犯カメラの表示時刻と端末時刻との誤差を計算・記録するツールです。記録は端末内のIndexedDBに保存され、アプリ更新では削除されません。</p>
+          <p>防犯カメラの表示時刻と端末時刻との誤差を計算・記録するツールです。記録はこの端末に保存され、アプリ更新では削除されません。</p>
         </section>
         <section class="card">
           <h2 class="card-title">データ保持</h2>
-          <p>PWAの通常更新はアプリ本体のキャッシュだけを交換します。Safariの「Webサイトデータを削除」や端末初期化では履歴も失われるため、重要な記録は全件バックアップしてください。</p>
-          <p class="info-paragraph">記録に添付した写真・PDFも端末内のIndexedDBにだけ保存され、外部へ送信されません。「添付込み保存」（.camsync、最大256 MiB）で写真・PDFも保存できます。JSONとMDは記録のみです。全件置換では、選んだファイルの内容だけが残ります。</p>
+          <p>サイトのデータを削除したり、端末を初期化したりすると、記録も消えます。記録一覧の右上のメニューから「バックアップを作成」を選んでください。</p>
+          <p class="info-paragraph">「写真・PDFも含めて保存」を選ぶと添付ファイルも残せます。復元時に「全件置換」を選ぶと、選んだファイルの内容だけが残ります。</p>
         </section>
         <section class="card" id="storageCard">
           <h2 class="card-title">保存領域</h2>
@@ -256,6 +245,68 @@
       <button type="button" id="tab-info" class="tab-item" role="tab" aria-selected="false" aria-controls="screen-info"
         tabindex="-1" data-screen="info">情報</button>
     </nav>
+  </div>
+
+  <div id="historyMenu" class="confirm-overlay menu-overlay" hidden>
+    <section class="confirm-dialog record-menu" role="dialog" aria-modal="true" aria-labelledby="historyMenuTitle">
+      <h2 id="historyMenuTitle">記録のメニュー</h2>
+      <button type="button" id="importMarkdownBtn">記録を取り込む<span>CamSyncで個別に保存した記録を追加します</span></button>
+      <button type="button" id="backupOptionsBtn">バックアップを作成<span>すべての記録をまとめて保存します</span></button>
+      <button type="button" id="restoreBackupBtn">バックアップから復元<span>保存した記録を追加、またはすべて置き換えます</span></button>
+      <button type="button" id="manageRecordsBtn">データ管理<span>保存状況の確認・すべての記録の削除</span></button>
+      <button type="button" class="secondary-btn" id="closeMenuBtn">キャンセル</button>
+    </section>
+  </div>
+
+  <div id="backupOptions" class="confirm-overlay" hidden>
+    <section class="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="backupTitle">
+      <h2 id="backupTitle">バックアップを作成</h2>
+      <p>検索条件にかかわらず、すべての記録が対象です。</p>
+      <label class="backup-choice"><input type="radio" id="includeAttachments" name="backupContents" checked><span>写真・PDFも含めて保存<small>記録と添付ファイルをまとめて保存します</small></span></label>
+      <label class="backup-choice"><input type="radio" name="backupContents"><span>記録だけを保存<small>添付ファイルは含まれません</small></span></label>
+      <div class="confirm-actions">
+        <button type="button" class="save-btn" id="backupAllBtn">バックアップを保存</button>
+        <button type="button" class="secondary-btn" id="cancelBackupBtn">キャンセル</button>
+      </div>
+    </section>
+  </div>
+
+  <div id="recordManagement" class="confirm-overlay" hidden>
+    <section class="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="managementTitle">
+      <div class="history-heading">
+        <h2 id="managementTitle">データ管理</h2>
+        <button type="button" class="secondary-btn" id="closeManagementBtn">閉じる</button>
+      </div>
+      <section class="history-capacity" aria-labelledby="historyCapacityTitle">
+        <h3 id="historyCapacityTitle" class="history-capacity-title">保存状況</h3>
+        <p id="historyCapacitySummary" class="history-capacity-summary">確認中</p>
+        <p id="historyBackupStatus" class="history-backup-status"></p>
+        <p id="historyAttachmentNotice" class="history-attachment-notice" hidden></p>
+        <p class="history-capacity-note">表示容量は記録だけの目安です。写真・PDFを含む場合は合計256 MiBまで保存できます。</p>
+      </section>
+      <button type="button" class="danger-outline-btn" id="clearAllBtn" hidden>すべての記録を削除</button>
+    </section>
+  </div>
+
+  <div id="recordDetailOverlay" class="confirm-overlay" hidden>
+    <section class="confirm-dialog" id="recordDetailDialog" role="dialog" aria-modal="true" aria-labelledby="recordDetailTitle">
+      <div class="history-heading">
+        <button type="button" class="secondary-btn" id="recordDetailCloseBtn">戻る</button>
+        <h2 id="recordDetailTitle">記録詳細</h2>
+        <button type="button" class="toolbar-btn" id="recordDetailEditBtn">編集</button>
+      </div>
+      <div id="recordDetailBody"></div>
+      <figure class="attachment-preview" id="recordDetailPreview" hidden>
+        <img id="recordDetailPreviewImage" alt="">
+        <figcaption id="recordDetailPreviewCaption"></figcaption>
+        <button type="button" class="secondary-btn" id="recordDetailPreviewCloseBtn">プレビューを閉じる</button>
+      </figure>
+      <div class="record-detail-actions">
+        <button type="button" class="toolbar-btn" id="recordDetailExportBtn">ファイルに保存</button>
+        <small>この記録だけを保存します。写真・PDFは含まれません。</small>
+        <button type="button" class="danger-outline-btn" id="recordDetailDeleteBtn">この記録を削除</button>
+      </div>
+    </section>
   </div>
 
   <div id="editOverlay" class="edit-overlay" hidden>
@@ -301,7 +352,7 @@
       </div>
       <section class="attachment-section" id="attachmentSection" aria-labelledby="attachmentTitle">
         <h3 class="attachment-title" id="attachmentTitle">添付ファイル</h3>
-        <p class="attachment-note">添付ファイルの追加・削除はその場で保存されます（下の「保存」ボタンは記録情報だけに使います）。添付は端末内にだけ保存され、JSONとMD出力には含まれません。写真・PDFも残すには「添付込み保存」を選んでください。</p>
+        <p class="attachment-note">添付ファイルの追加・削除はその場で保存されます。キャンセルしても元に戻りません。</p>
         <p class="attachment-note">JPEG・PNG・WebP・HEIC/HEIF画像とPDF。1ファイル10MiBまで、1記録10件まで。</p>
         <ul class="attachment-list" id="attachmentList" aria-label="添付ファイルの一覧"></ul>
         <p class="attachment-status" id="attachmentStatus" role="status" aria-live="polite" hidden></p>
@@ -321,10 +372,15 @@
     </section>
   </div>
 
+  <div id="backupProgress" class="confirm-overlay" hidden>
+    <div class="confirm-dialog" id="backupProgressText" role="status" tabindex="-1"></div>
+  </div>
+
   <div id="restoreDialog" class="confirm-overlay" hidden>
     <section class="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="restoreTitle">
-      <h2 id="restoreTitle">バックアップを復元</h2>
+      <h2 id="restoreTitle">バックアップから復元</h2>
       <p id="restoreSummary"></p>
+      <p id="restoreProgress" role="status" hidden>記録を復元しています…</p>
       <div class="confirm-actions">
         <button type="button" class="secondary-btn" id="restoreCancelBtn">キャンセル</button>
         <button type="button" class="toolbar-btn" id="restoreMergeBtn">重複を除いて追加</button>

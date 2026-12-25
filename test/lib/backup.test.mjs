@@ -17,6 +17,13 @@ import {
   serializeBackup,
 } from '../../lib/backup.mjs';
 
+test('壊れたバックアップは形式名を要求せず読み込み失敗を伝える', async () => {
+  await assert.rejects(
+    parseBackup('{'),
+    (error) => error.code === 'INVALID_JSON' && error.message === 'バックアップファイルを読み取れません',
+  );
+});
+
 function makeRecord(overrides = {}) {
   return {
     id: 7,

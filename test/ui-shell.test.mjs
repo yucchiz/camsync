@@ -153,8 +153,8 @@ test('添付の選択は許可した種類だけを提示し、SVGやHTMLを含�
 
 test('添付はJSON対象外であることと、即時保存であることを明示する', () => {
   assert.match(indexHtml, /id="historyAttachmentNotice"/);
-  assert.match(appScript, /JSONに添付ファイルは含まれません/);
-  assert.match(indexHtml, /id="archiveBtn">添付込み保存/);
+  assert.match(indexHtml, /記録だけを保存.*添付ファイルは含まれません/);
+  assert.match(indexHtml, /id="includeAttachments"[^>]*checked[^>]*>.*写真・PDFも含めて保存/);
   assert.match(indexHtml, /添付ファイルの追加・削除はその場で保存されます/);
 });
 
@@ -186,4 +186,13 @@ test('iOSのホーム画面アプリでは画面全体の高さ（100vh）を使
   assert.match(appScript, /navigator\.standalone === true/);
   assert.match(appScript, /classList\.add\('ios-standalone'\)/);
   assert.match(appScript, /visibleHeight !== null && !IOS_STANDALONE/);
+});
+
+test('記録一覧は検索と警告を残し、管理操作と形式名を表示しない', () => {
+  const list = indexHtml.split('id="screen-history"')[1].split('id="screen-info"')[0];
+  for (const id of ['historyMenuBtn', 'historyQuery', 'historyBackupNotice', 'historyCapacityWarning', 'historyList']) {
+    assert.ok(list.includes('id="' + id + '"'), id);
+  }
+  assert.doesNotMatch(list, /clearAllBtn|historyCapacitySummary|backupAllBtn|restoreBackupBtn/);
+  assert.doesNotMatch(indexHtml.replace(/<[^>]+>/g, ''), /履歴|MD|JSON|Markdown|IndexedDB/);
 });

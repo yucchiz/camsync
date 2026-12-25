@@ -25,13 +25,13 @@ export function createMarkdownView({ flushDeletes, renderHistory, showToast }) {
       const record = await getRecord(id);
       if (!record) throw new Error('Record not found');
       const result = serializeRecordToMarkdown(record);
-      if (!result.ok) throw new Error(firstErrorMessage(result, 'Markdownを生成できません'));
+      if (!result.ok) throw new Error(firstErrorMessage(result, 'ファイルを作成できません'));
       const filename = `camsync_${formatCompactDateTime(new Date(record.timestamp))}.md`;
       downloadText(filename, result.value, 'text/markdown;charset=utf-8');
-      showToast('Markdownを出力しました');
+      showToast('ファイルを保存しました');
     } catch (error) {
       console.error(error);
-      showToast(formatCaughtError(error, 'Markdown出力に失敗しました'), true);
+      showToast(formatCaughtError(error, 'ファイルの保存に失敗しました'), true);
     }
   }
 
@@ -40,20 +40,20 @@ export function createMarkdownView({ flushDeletes, renderHistory, showToast }) {
       await flushDeletes();
       const markdown = await readFileText(file, MAX_MARKDOWN_BYTES);
       const parsed = parseMarkdownRecord(markdown);
-      if (!parsed.ok) throw new Error(firstErrorMessage(parsed, 'Markdown形式が不正です'));
+      if (!parsed.ok) throw new Error(firstErrorMessage(parsed, 'このファイルは読み込めません'));
       const existing = await getAllRecords();
       const duplicatePlan = createDuplicatePlan([parsed.value], existing, { timestampPrecision: 'minute' });
       if (duplicatePlan.duplicates.length > 0) {
         pendingDuplicateRecord = parsed.value;
-        openDialog(el('duplicateDialog'), { initialFocus: el('duplicateCancelBtn'), returnFocus: el('importMarkdownBtn') });
+        openDialog(el('duplicateDialog'), { initialFocus: el('duplicateCancelBtn'), returnFocus: el('historyMenuBtn') });
         return;
       }
       await addRecord(parsed.value);
       await renderHistory();
-      showToast('記録をインポートしました');
+      showToast('記録を取り込みました');
     } catch (error) {
       console.error(error);
-      showToast(formatCaughtError(error, 'インポートに失敗しました'), true);
+      showToast(formatCaughtError(error, '記録の取り込みに失敗しました'), true);
     }
   }
 

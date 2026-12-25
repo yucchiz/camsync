@@ -50,9 +50,9 @@ const CAPACITY_LEVEL_LABELS = {
   over: '上限超過',
 };
 const CAPACITY_LEVEL_ACTIONS = {
-  warning: '早めに全件バックアップし、不要な履歴を整理してください。',
-  limit: 'これ以上増える前に全件バックアップし、不要な履歴を整理してください。',
-  over: '全件バックアップまたは復元ができない可能性があります。重要な記録を個別にMD出力してから、不要な履歴を整理してください。',
+  warning: '早めにバックアップを作成し、不要な記録を整理してください。',
+  limit: 'これ以上増える前にバックアップを作成し、不要な記録を整理してください。',
+  over: 'バックアップの作成や復元ができない可能性があります。重要な記録を個別にファイルへ保存してから、不要な記録を整理してください。',
 };
 
 export function formatBackupMib(value) {
@@ -83,7 +83,7 @@ function renderHistoryCapacityState(capacity) {
 
   warning.classList.add(`level-${capacity.level}`);
   warning.hidden = false;
-  warning.textContent = `${levelLabel}：復元可能な全件バックアップの${reasons.join('。')}。${levelAction}`;
+  warning.textContent = `${levelLabel}：復元できるバックアップの${reasons.join('。')}。${levelAction}`;
 }
 
 export function createBackupView({ appVersion, localStore, flushDeletes, renderHistory, showToast }) {
@@ -128,9 +128,17 @@ export function createBackupView({ appVersion, localStore, flushDeletes, renderH
     }
   }
 
+  function showProgress(message) {
+    const status = el('backupProgressText');
+    status.textContent = message;
+    openDialog(el('backupProgress'), { initialFocus: status, returnFocus: el('historyMenuBtn') });
+  }
+
   async function backupAllRecords(includeFiles = false) {
-    const button = el(includeFiles ? 'archiveBtn' : 'backupAllBtn');
+    const button = el('backupAllBtn');
+    if (button.disabled) return;
     button.disabled = true;
+    showProgress('バックアップを作成しています…');
     try {
       await flushDeletes();
       const snapshot = includeFiles ? await readArchiveSnapshot() : { records: await getAllRecords() };
@@ -147,11 +155,12 @@ export function createBackupView({ appVersion, localStore, flushDeletes, renderH
       }
       saveBackupMeta(localStore, createBackupMeta({ backedUpAt: Date.now(), recordCount: records.length }));
       renderBackupStatus(records.length);
-      showToast(`${records.length}件をバックアップしました`);
+      showToast(`${records.length}件のバックアップを保存しました`);
     } catch (error) {
       console.error(error);
       showToast(formatCaughtError(error, 'バックアップに失敗しました'), true);
     } finally {
+      closeDialog(el('backupProgress'));
       button.disabled = false;
     }
   }
@@ -160,15 +169,18 @@ export function createBackupView({ appVersion, localStore, flushDeletes, renderH
     const button = el('restoreBackupBtn');
     if (button.disabled) return;
     button.disabled = true;
+    showProgress('バックアップを確認しています…');
     try {
       const backup = await isArchive(file)
         ? await unpackArchive(file)
         : await parseBackup(await readFileText(file, MAX_BACKUP_BYTES));
+      closeDialog(el('backupProgress'));
       pendingRestore = backup;
-      el('restoreSummary').textContent = `${backup.records.length}件の記録と添付${backup.fileCount ?? 0}件を検証しました。追加時は重複する記録の添付もスキップします。追加するか、現在の履歴を全件置換するか選択してください。`;
-      openDialog(el('restoreDialog'), { initialFocus: el('restoreCancelBtn'), returnFocus: el('restoreBackupBtn') });
+      el('restoreSummary').textContent = `${backup.records.length}件の記録と添付ファイル${backup.fileCount ?? 0}件を確認しました。追加する場合、同じ記録とその添付ファイルは追加されません。記録を追加するか、現在の記録を置き換えるか選んでください。`;
+      openDialog(el('restoreDialog'), { initialFocus: el('restoreCancelBtn'), returnFocus: el('historyMenuBtn') });
     } catch (error) {
       console.error(error);
+      closeDialog(el('backupProgress'));
       showToast(formatCaughtError(error, 'バックアップを読み取れません'), true);
     } finally {
       button.disabled = false;
@@ -180,65 +192,70 @@ export function createBackupView({ appVersion, localStore, flushDeletes, renderH
     closeDialog(el('restoreDialog'));
   }
 
-  async function restoreMerge() {
-    if (!pendingRestore) return;
+  const restoreButtons = [el('restoreMergeBtn'), el('restoreReplaceBtn'), el('restoreCancelBtn')];
+
+  function cancelRestore() {
+    if (!el('restoreCancelBtn').disabled) closeRestoreDialog();
+  }
+
+  async function runRestore(action) {
+    if (!pendingRestore || el('restoreMergeBtn').disabled) return;
+    for (const button of restoreButtons) button.disabled = true;
+    el('restoreProgress').hidden = false;
     try {
       await flushDeletes();
-      const existing = await getAllRecords();
-      const plan = createRestorePlan(pendingRestore.records, existing, {
-        mode: 'merge',
-        groups: pendingRestore.groups,
-      });
-      await bulkAddRecords(plan.records, { files: plan.files });
-      const message = `${plan.records.length}件を追加、${plan.duplicates.length}件の重複をスキップしました`;
-      closeRestoreDialog();
-      await renderHistory();
-      showToast(message);
+      await action();
     } catch (error) {
       console.error(error);
       showToast(formatCaughtError(error, '復元に失敗しました'), true);
+    } finally {
+      el('restoreProgress').hidden = true;
+      for (const button of restoreButtons) button.disabled = false;
     }
   }
 
+  async function restoreMerge() {
+    const existing = await getAllRecords();
+    const plan = createRestorePlan(pendingRestore.records, existing, {
+      mode: 'merge',
+      groups: pendingRestore.groups,
+    });
+    await bulkAddRecords(plan.records, { files: plan.files });
+    closeRestoreDialog();
+    await renderHistory();
+    showToast(`${plan.records.length}件を追加しました（重複${plan.duplicates.length}件を除く）`);
+  }
+
   async function restoreReplace() {
-    if (!pendingRestore) return;
-    await flushDeletes();
     const attachmentNote = await attachmentLossNote();
     const backupNote = describeBackupStatus(loadBackupMeta(localStore), lastHistoryCount).confirmNote;
-    if (!window.confirm(`現在の履歴を削除し、${pendingRestore.records.length}件で置き換えます。\n${attachmentNote}${backupNote}\nよろしいですか？`)) return;
-    try {
-      const plan = createRestorePlan(pendingRestore.records, [], {
-        mode: 'replace',
-        groups: pendingRestore.groups,
-      });
-      await replaceAllRecords(plan.records, { files: plan.files });
-      const count = plan.records.length;
-      closeRestoreDialog();
-      await renderHistory();
-      showToast(`${count}件を復元しました`);
-    } catch (error) {
-      console.error(error);
-      showToast(formatCaughtError(error, '全件置換に失敗しました'), true);
-    }
+    if (!window.confirm(`現在の記録を削除し、${pendingRestore.records.length}件の記録で置き換えます。\n${attachmentNote}${backupNote}\nよろしいですか？`)) return;
+    const plan = createRestorePlan(pendingRestore.records, [], {
+      mode: 'replace',
+      groups: pendingRestore.groups,
+    });
+    await replaceAllRecords(plan.records, { files: plan.files });
+    closeRestoreDialog();
+    await renderHistory();
+    showToast(`${plan.records.length}件を復元しました`);
   }
 
   async function clearAll() {
     await flushDeletes();
     const attachmentNote = await attachmentLossNote();
     const backupNote = describeBackupStatus(loadBackupMeta(localStore), lastHistoryCount).confirmNote;
-    if (!window.confirm(`すべての履歴を削除しますか？\n${attachmentNote}${backupNote}\nこの操作は取り消せません。`)) return;
+    if (!window.confirm(`すべての記録を削除しますか？\n${attachmentNote}${backupNote}\nこの操作は取り消せません。`)) return;
     try {
       await clearAllRecords();
       await renderHistory();
-      showToast('すべての履歴を削除しました');
+      showToast('すべての記録を削除しました');
     } catch (error) {
       console.error(error);
-      showToast('履歴の削除に失敗しました', true);
+      showToast('記録の削除に失敗しました', true);
     }
   }
 
-  el('backupAllBtn').addEventListener('click', () => backupAllRecords());
-  el('archiveBtn').addEventListener('click', () => backupAllRecords(true));
+  el('backupAllBtn').addEventListener('click', () => backupAllRecords(el('includeAttachments').checked));
   el('restoreBackupBtn').addEventListener('click', () => el('restoreFileInput').click());
   el('restoreFileInput').addEventListener('change', async (event) => {
     const [file] = event.target.files;
@@ -246,10 +263,10 @@ export function createBackupView({ appVersion, localStore, flushDeletes, renderH
     event.target.value = '';
   });
   el('clearAllBtn').addEventListener('click', clearAll);
-  el('restoreCancelBtn').addEventListener('click', closeRestoreDialog);
-  el('restoreMergeBtn').addEventListener('click', restoreMerge);
-  el('restoreReplaceBtn').addEventListener('click', restoreReplace);
-  bindDialogKeys(el('restoreDialog'), closeRestoreDialog);
+  el('restoreCancelBtn').addEventListener('click', cancelRestore);
+  el('restoreMergeBtn').addEventListener('click', () => runRestore(restoreMerge));
+  el('restoreReplaceBtn').addEventListener('click', () => runRestore(restoreReplace));
+  bindDialogKeys(el('restoreDialog'), cancelRestore);
 
   return { updateSummary };
 }

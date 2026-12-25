@@ -7,6 +7,7 @@ test('永続化の状態を表示用に変換する', () => {
   assert.equal(describePersistence(true).state, 'granted');
   assert.match(describePersistence(true).label, /許可済み/);
   assert.equal(describePersistence(false).state, 'denied');
+  assert.match(describePersistence(false).detail, /記録/);
   assert.match(describePersistence(false).label, /未許可/);
   assert.equal(describePersistence(null).state, 'unsupported');
   assert.equal(describePersistence(undefined).state, 'unsupported');

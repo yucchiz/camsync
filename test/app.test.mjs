@@ -57,12 +57,65 @@ test('画面を連携して計算・保存・添付・編集・復元できる',
   assert.equal(edited.location, '裏口');
   assert.equal(el('editOverlay').hidden, true);
 
+  await el('historyMenuBtn').click();
+  assert.equal(el('historyMenu').hidden, false);
+  assert.equal(el('appRoot').inert, true);
+  await el('backupOptionsBtn').click();
+  assert.equal(el('historyMenu').hidden, true);
+  assert.equal(el('backupOptions').hidden, false);
+  assert.equal(el('includeAttachments').checked, true);
+  await el('cancelBackupBtn').click();
+  assert.equal(el('appRoot').inert, false);
+  await el('historyMenuBtn').click();
+  await el('manageRecordsBtn').click();
+  assert.equal(el('recordManagement').hidden, false);
+  await el('closeManagementBtn').click();
+  assert.equal(el('recordManagement').hidden, true);
+
+  const downloads = [];
+  document.body = {
+    append(anchor) {
+      anchor.click = () => downloads.push(anchor.download);
+      anchor.remove = () => {};
+    },
+  };
+  for (const includeFiles of [false, true]) {
+    await el('historyMenuBtn').click();
+    await el('backupOptionsBtn').click();
+    assert.equal(el('includeAttachments').checked, true);
+    el('includeAttachments').checked = includeFiles;
+    await el('backupAllBtn').click();
+    assert.equal(el('backupOptions').hidden, true);
+    assert.equal(el('appRoot').inert, false);
+    assert.match(downloads.at(-1), includeFiles ? /[.]camsync$/ : /[.]json$/);
+  }
+
   const json = serializeBackup(await createBackup([saved], { appVersion: '2.10.0' }));
   el('restoreFileInput').files = [new File([json], 'test.json')];
   await el('restoreFileInput').dispatch('change');
   assert.equal(el('restoreDialog').hidden, false);
-  await el('restoreMergeBtn').click();
+  await Promise.all([el('restoreMergeBtn').click(), el('restoreMergeBtn').click()]);
   assert.equal(el('restoreDialog').hidden, true);
-  assert.equal(el('historyMatches').textContent, '2件 / 全2件');
+  assert.equal(el('historyMatches').textContent, '2件');
   assert.equal((await listAllAttachments()).length, 1);
+  el('filterOptions').hidden = true;
+  await el('filterBtn').click();
+  assert.equal(el('filterOptions').hidden, false);
+  el('attachedOnly').checked = true;
+  await el('attachedOnly').dispatch('change');
+  assert.equal(el('historyMatches').textContent, '1件 / 全2件');
+  const openCard = () => el('historyList').children[0].children[0].click();
+  await openCard();
+  await el('recordDetailExportBtn').click();
+  assert.match(downloads.at(-1), /[.]md$/);
+  await el('recordDetailEditBtn').click();
+  assert.equal(el('recordDetailOverlay').hidden, true);
+  assert.equal(el('editLocation').value, '裏口');
+  await el('editCancelBtn').click();
+  await openCard();
+  await el('recordDetailDeleteBtn').click();
+  assert.equal(el('historyMatches').textContent, '0件 / 全1件');
+  await el('toast').children.at(-1).click();
+  assert.equal(el('historyMatches').textContent, '1件 / 全2件');
+  assert.equal((await listAllAttachments())[0].recordId, saved.id);
 });

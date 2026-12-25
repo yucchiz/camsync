@@ -1,9 +1,27 @@
-import { getAllRecords, getRecord, listAllAttachments, listAttachments } from '../lib/storage.mjs';
-import { el, formatRecordCount, makeButton, storageErrorMessage, UNDO_TOAST_MS } from '../ui/ui.mjs';
-import { filterHistory, historyMeta } from '../lib/history.mjs';
+import { getAllRecords, getAttachment, getRecord, listAllAttachments, listAttachments } from '../lib/storage.mjs';
+import {
+  bindDialogKeys,
+  closeDialog,
+  el,
+  formatFileSize,
+  formatRecordCount,
+  makeButton,
+  openDialog,
+  storageErrorMessage,
+  UNDO_TOAST_MS,
+} from '../ui/ui.mjs';
+import { filterHistory } from '../lib/history.mjs';
 import { formatRecordDateTime } from '../lib/time.mjs';
 
-function createHistoryList({ openEditModal, exportMarkdown, removeRecord }) {
+function describeDrift(record) {
+  const amount = (record.displayVal || '').replace(/^[+−±-]/, '') || '誤差不明';
+  if (record.direction === 'ahead') return `${amount} 進み`;
+  if (record.direction === 'behind') return `${amount} 遅れ`;
+  if (record.direction === 'exact') return '誤差なし';
+  return amount;
+}
+
+function createHistoryList({ openRecordDetail }) {
   const query = el('historyQuery');
   const only = el('attachedOnly');
   let records = [];
@@ -11,7 +29,10 @@ function createHistoryList({ openEditModal, exportMarkdown, removeRecord }) {
 
   function render() {
     const visible = filterHistory(records, attachmentCounts, query.value, only.checked);
-    el('historyMatches').textContent = `${formatRecordCount(visible.length)} / 全${formatRecordCount(records.length)}`;
+    const filtering = query.value.trim() !== '' || only.checked;
+    el('historyMatches').textContent = filtering
+      ? `${formatRecordCount(visible.length)} / 全${formatRecordCount(records.length)}`
+      : formatRecordCount(records.length);
     const fragment = document.createDocumentFragment();
     if (!visible.length) {
       const empty = document.createElement('p');
@@ -20,35 +41,37 @@ function createHistoryList({ openEditModal, exportMarkdown, removeRecord }) {
       fragment.append(empty);
     }
     for (const record of visible) {
-      const article = document.createElement('article');
-      article.className = 'history-item';
-      const header = document.createElement('div');
-      header.className = 'history-header';
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'history-item';
+      card.addEventListener('click', (event) => openRecordDetail(record.id, event.currentTarget));
+      const main = document.createElement('span');
+      main.className = 'history-card-main';
+      const location = document.createElement('span');
+      location.className = 'history-location';
+      location.textContent = record.location || '場所未入力';
       const date = document.createElement('time');
       date.className = 'history-date';
       date.textContent = formatRecordDateTime(record.timestamp) ?? '日時不明';
+      main.append(location, date);
+      const end = document.createElement('span');
+      end.className = 'history-card-end';
       const diff = document.createElement('span');
       const direction = ['ahead', 'behind'].includes(record.direction) ? record.direction : 'exact';
       diff.className = `history-diff ${direction}`;
-      diff.textContent = record.displayVal || '誤差不明';
-      header.append(date, diff);
-      const meta = document.createElement('p');
-      meta.className = 'history-meta';
-      meta.textContent = historyMeta(record);
+      diff.textContent = describeDrift(record);
       const attachmentCount = attachmentCounts.get(record.id) ?? 0;
-      const attachmentLine = document.createElement('p');
+      const attachmentLine = document.createElement('span');
       attachmentLine.className = 'history-attachments';
-      attachmentLine.textContent = `添付ファイル：${formatRecordCount(attachmentCount)}`;
+      attachmentLine.textContent = `添付 ${formatRecordCount(attachmentCount)}`;
       attachmentLine.hidden = attachmentCount === 0;
-      const actions = document.createElement('div');
-      actions.className = 'history-actions';
-      actions.append(
-        makeButton('編集', '', (event) => openEditModal(record.id, event.currentTarget)),
-        makeButton('MD出力', '', () => exportMarkdown(record.id)),
-        makeButton('削除', 'delete-btn', () => removeRecord(record.id)),
-      );
-      article.append(header, meta, attachmentLine, actions);
-      fragment.append(article);
+      const disclosure = document.createElement('span');
+      disclosure.className = 'history-disclosure';
+      disclosure.textContent = '›';
+      disclosure.setAttribute('aria-hidden', 'true');
+      end.append(diff, attachmentLine, disclosure);
+      card.append(main, end);
+      fragment.append(card);
     }
     el('historyList').replaceChildren(fragment);
   }
@@ -63,6 +86,35 @@ function createHistoryList({ openEditModal, exportMarkdown, removeRecord }) {
     attachmentCounts ??= new Map();
     render();
   };
+}
+
+function formatExtractRange(record) {
+  if (!record.extractDate) return '';
+  const start = `${record.extractDate}${record.extractStartTime ? ` ${record.extractStartTime}` : ''}`;
+  const end = record.extractEndDate || record.extractEndTime
+    ? `${record.extractEndDate ? `${record.extractEndDate} ` : ''}${record.extractEndTime || ''}`
+    : '';
+  return `${start}${end ? `〜${end}` : ''}`;
+}
+
+function addDetailField(container, label, value) {
+  if (!value) return;
+  const row = document.createElement('div');
+  row.className = 'record-detail-field';
+  const term = document.createElement('dt');
+  term.className = 'record-detail-label';
+  term.textContent = label;
+  const description = document.createElement('dd');
+  description.className = 'record-detail-value';
+  description.textContent = value;
+  row.append(term, description);
+  container.append(row);
+}
+
+function attachmentTypeLabel(mime) {
+  if (mime === 'application/pdf') return 'PDF';
+  if (mime?.startsWith('image/')) return '画像';
+  return '添付ファイル';
 }
 
 // 一覧の取得に失敗しても履歴は表示する。null は「件数不明」。
@@ -89,14 +141,145 @@ function renderAttachmentNotice(total) {
     return;
   }
   notice.textContent = total === null
-    ? '添付ファイルの件数を確認できませんでした。JSONに添付ファイルは含まれません。'
-    : `添付 ${formatRecordCount(total)}。写真・PDFも残すには「添付込み保存」を選んでください。`;
+    ? '添付ファイルの件数を確認できませんでした。写真・PDFも含める場合は、バックアップ作成時に含める内容を確認してください。'
+    : `添付 ${formatRecordCount(total)}。バックアップに写真・PDFも含めることができます。`;
   notice.hidden = false;
 }
 
 export function createHistoryView({ recordDeleter, updateSummary, showToast, openEditModal, exportMarkdown }) {
-  const updateList = createHistoryList({ openEditModal, exportMarkdown, removeRecord });
+  const updateList = createHistoryList({ openRecordDetail });
   let historyRenderGeneration = 0;
+  let detailRecordId = null;
+  let detailTrigger = null;
+  let detailPreviewUrl = null;
+  let detailPreviewToken = 0;
+
+  function closeDetailPreview() {
+    detailPreviewToken += 1;
+    const image = el('recordDetailPreviewImage');
+    image.removeAttribute('src');
+    image.alt = '';
+    image.hidden = false;
+    if (detailPreviewUrl) {
+      URL.revokeObjectURL(detailPreviewUrl);
+      detailPreviewUrl = null;
+    }
+    el('recordDetailPreviewCaption').textContent = '';
+    el('recordDetailPreview').hidden = true;
+  }
+
+  function handleDetailPreviewError() {
+    if (!detailPreviewUrl) return;
+    el('recordDetailPreviewImage').hidden = true;
+    el('recordDetailPreviewCaption').textContent = 'この端末では画像を表示できません。「編集」からファイルを保存して確認できます。';
+  }
+
+  function closeRecordDetail() {
+    closeDetailPreview();
+    detailRecordId = null;
+    detailTrigger = null;
+    el('recordDetailBody').replaceChildren();
+    closeDialog(el('recordDetailOverlay'));
+  }
+
+  async function previewDetailAttachment(meta) {
+    closeDetailPreview();
+    const token = detailPreviewToken;
+    const expectedRecordId = detailRecordId;
+    try {
+      const attachment = await getAttachment(meta.id);
+      if (detailRecordId !== expectedRecordId || token !== detailPreviewToken) return;
+      if (!attachment) {
+        showToast('添付ファイルが見つかりません', true);
+        return;
+      }
+      detailPreviewUrl = URL.createObjectURL(attachment.blob);
+      const image = el('recordDetailPreviewImage');
+      image.alt = `${attachment.name}のプレビュー`;
+      image.src = detailPreviewUrl;
+      el('recordDetailPreviewCaption').textContent = attachment.name;
+      el('recordDetailPreview').hidden = false;
+      el('recordDetailPreviewCloseBtn').focus();
+    } catch (error) {
+      console.error(error);
+      showToast(storageErrorMessage(error, '添付ファイルを読み込めませんでした'), true);
+    }
+  }
+
+  function renderRecordDetail(record, attachments) {
+    const summary = document.createElement('section');
+    summary.className = 'record-detail-summary';
+    const location = document.createElement('h3');
+    location.className = 'record-detail-location';
+    location.textContent = record.location || '場所未入力';
+    const date = document.createElement('time');
+    date.className = 'record-detail-date';
+    date.textContent = formatRecordDateTime(record.timestamp) ?? '日時不明';
+    const diff = document.createElement('p');
+    const direction = ['ahead', 'behind'].includes(record.direction) ? record.direction : 'exact';
+    diff.className = `record-detail-diff ${direction}`;
+    diff.textContent = describeDrift(record);
+    summary.append(location, date, diff);
+
+    const fields = document.createElement('dl');
+    fields.className = 'record-detail-fields';
+    addDetailField(fields, '基準時刻', record.refTime);
+    addDetailField(fields, 'カメラ表示時刻', record.camTime);
+    addDetailField(fields, '閲覧日', record.viewDate);
+    addDetailField(fields, '抽出期間', formatExtractRange(record));
+    addDetailField(fields, '立会人', record.witnessName
+      ? `${record.witnessName}${record.witnessAge ? `（${record.witnessAge}歳）` : ''}`
+      : '');
+    addDetailField(fields, '補足', record.notes);
+
+    const detailParts = [summary, fields];
+    if (attachments.length > 0) {
+      const attachmentSection = document.createElement('section');
+      attachmentSection.className = 'record-detail-attachments';
+      const attachmentTitle = document.createElement('h3');
+      attachmentTitle.textContent = `添付ファイル（${formatRecordCount(attachments.length)}）`;
+      const list = document.createElement('ul');
+      list.className = 'record-detail-attachment-list';
+      for (const meta of attachments) {
+        const item = document.createElement('li');
+        item.className = 'record-detail-attachment';
+        const description = `${meta.name}（${attachmentTypeLabel(meta.mime)}・${formatFileSize(meta.size)}）`;
+        if (meta.mime?.startsWith('image/')) {
+          const button = makeButton(description, '', () => previewDetailAttachment(meta));
+          button.setAttribute('aria-label', `${meta.name}を表示`);
+          item.append(button);
+        } else {
+          item.textContent = description;
+        }
+        list.append(item);
+      }
+      attachmentSection.append(attachmentTitle, list);
+      detailParts.push(attachmentSection);
+    }
+    el('recordDetailBody').replaceChildren(...detailParts);
+  }
+
+  async function openRecordDetail(id, trigger) {
+    try {
+      const [record, attachments] = await Promise.all([getRecord(id), listAttachments(id)]);
+      if (!record) {
+        showToast('記録が見つかりません', true);
+        await renderHistory();
+        return;
+      }
+      detailRecordId = id;
+      detailTrigger = trigger;
+      closeDetailPreview();
+      renderRecordDetail(record, attachments);
+      openDialog(el('recordDetailOverlay'), {
+        initialFocus: el('recordDetailCloseBtn'),
+        returnFocus: trigger,
+      });
+    } catch (error) {
+      console.error(error);
+      showToast(storageErrorMessage(error, '記録を読み込めませんでした'), true);
+    }
+  }
 
   async function renderHistory() {
     const generation = ++historyRenderGeneration;
@@ -118,7 +301,7 @@ export function createHistoryView({ recordDeleter, updateSummary, showToast, ope
       if (generation !== historyRenderGeneration) return;
       console.error(error);
       updateList([], null);
-      showToast('履歴の読み込みに失敗しました', true);
+      showToast('記録の読み込みに失敗しました', true);
     }
   }
 
@@ -159,6 +342,33 @@ export function createHistoryView({ recordDeleter, updateSummary, showToast, ope
     await renderHistory();
     showToast(restored.length > 1 ? `${restored.length}件の記録を元に戻しました` : '記録を元に戻しました');
   }
+
+  el('recordDetailCloseBtn').addEventListener('click', closeRecordDetail);
+  el('recordDetailPreviewImage').addEventListener('error', handleDetailPreviewError);
+  el('recordDetailPreviewCloseBtn').addEventListener('click', () => {
+    closeDetailPreview();
+    el('recordDetailCloseBtn').focus();
+  });
+  el('recordDetailEditBtn').addEventListener('click', async () => {
+    if (detailRecordId === null) return;
+    const id = detailRecordId;
+    const trigger = detailTrigger;
+    closeRecordDetail();
+    await openEditModal(id, trigger);
+  });
+  el('recordDetailExportBtn').addEventListener('click', async () => {
+    if (detailRecordId !== null) await exportMarkdown(detailRecordId);
+  });
+  el('recordDetailDeleteBtn').addEventListener('click', async () => {
+    if (detailRecordId === null) return;
+    const id = detailRecordId;
+    closeRecordDetail();
+    await removeRecord(id);
+  });
+  el('recordDetailOverlay').addEventListener('click', (event) => {
+    if (event.target === el('recordDetailOverlay')) closeRecordDetail();
+  });
+  bindDialogKeys(el('recordDetailDialog'), closeRecordDetail);
 
   return { renderHistory, undoRemoveRecord };
 }

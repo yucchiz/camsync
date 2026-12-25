@@ -48,23 +48,23 @@ test('ストレージが使えなくても例外を投げない', () => {
 
 test('未実施で記録がある場合は注意を出す', () => {
   const status = describeBackupStatus(null, 3);
-  assert.equal(status.label, '最終バックアップ：未実施');
+  assert.equal(status.label, '最後のバックアップ：まだありません');
   assert.equal(status.addedSince, null);
   assert.equal(status.needsAttention, true);
-  assert.match(status.notice, /未実施/);
-  assert.match(status.confirmNote, /未実施/);
+  assert.equal(status.notice, 'バックアップはまだありません。端末のデータが消えると記録を戻せません。');
+  assert.match(status.confirmNote, /まだありません/);
 });
 
 test('記録がなければ未実施でも注意しない', () => {
   const status = describeBackupStatus(null, 0);
-  assert.equal(status.label, '最終バックアップ：未実施');
+  assert.equal(status.label, '最後のバックアップ：まだありません');
   assert.equal(status.needsAttention, false);
   assert.equal(status.notice, '');
 });
 
 test('前回から追加がある場合は件数と注意を出す', () => {
   const status = describeBackupStatus({ backedUpAt: BACKED_UP_AT, recordCount: 10 }, 13);
-  assert.equal(status.label, '最終バックアップ：2026/11/15 09:05（その後 3 件追加）');
+  assert.equal(status.label, '最後のバックアップ：2026/11/15 09:05（その後 3 件追加）');
   assert.equal(status.addedSince, 3);
   assert.equal(status.needsAttention, true);
   assert.match(status.confirmNote, /3件追加/);
@@ -72,7 +72,7 @@ test('前回から追加がある場合は件数と注意を出す', () => {
 
 test('追加がなければ注意しない', () => {
   const status = describeBackupStatus({ backedUpAt: BACKED_UP_AT, recordCount: 10 }, 10);
-  assert.equal(status.label, '最終バックアップ：2026/11/15 09:05（その後の追加なし）');
+  assert.equal(status.label, '最後のバックアップ：2026/11/15 09:05（その後の追加なし）');
   assert.equal(status.addedSince, 0);
   assert.equal(status.needsAttention, false);
   assert.equal(status.notice, '');

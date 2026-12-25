@@ -1,6 +1,7 @@
 import { createBackupView } from './views/backup-view.mjs';
 import { initCalculatorView } from './views/calculator-view.mjs';
 import { createEditorView } from './views/editor-view.mjs';
+import { initHistoryMenu } from './views/history-menu.mjs';
 import { createHistoryView } from './views/history-view.mjs';
 import { createMarkdownView } from './views/markdown-view.mjs';
 import { initTimeCalcView } from './views/time-calc-view.mjs';
@@ -13,7 +14,7 @@ import { createDeferredRecordDeleter, getAllRecords, listAllAttachments } from '
 import { describePersistence, formatStorageUsage } from './lib/storage-info.mjs';
 import { createKeyboardViewportTracker, resolveVisibleAppHeight } from './lib/viewport.mjs';
 
-const APP_VERSION = '2.11.0';
+const APP_VERSION = '2.12.0';
 
 // 下書き・バックアップ情報は端末内の localStorage にだけ保存する。使えない環境では null。
 const localStore = (() => {
@@ -107,9 +108,9 @@ async function refreshStorageCard() {
 async function describeAttachmentUsage() {
   try {
     const attachments = (await listAllAttachments()).filter((item) => !recordDeleter.isPending(item.recordId));
-    if (attachments.length === 0) return '添付ファイル：なし（添付は端末内にだけ保存され、JSONには含まれません）';
+    if (attachments.length === 0) return '添付ファイル：なし';
     const total = attachments.reduce((sum, item) => sum + item.size, 0);
-    return `添付ファイル：${formatRecordCount(attachments.length)}（合計 ${formatFileSize(total)}）。端末内にだけ保存され、JSONには含まれません。`;
+    return `添付ファイル：${formatRecordCount(attachments.length)}（合計 ${formatFileSize(total)}）。バックアップ時は「写真・PDFも含めて保存」を選んでください。`;
   } catch (error) {
     console.warn('添付ファイルの使用量を取得できませんでした', error);
     return '添付ファイル：確認できません';
@@ -195,7 +196,7 @@ function bindViewportRecovery() {
   scheduleViewportAnchor();
 }
 
-// 各画面からの変更通知は、初期化後に同じ履歴一覧へ反映する。
+// 各画面からの変更通知は、初期化後に同じ記録一覧へ反映する。
 function renderHistory() {
   return historyView.renderHistory();
 }
@@ -208,6 +209,7 @@ const flushDeletes = () => recordDeleter.flush();
 const saveState = { isSavingRecord: false };
 
 el('appVersion').textContent = `v${APP_VERSION.replace(/\.0$/, '')}`;
+initHistoryMenu();
 const { updateSummary } = createBackupView({
   appVersion: APP_VERSION, localStore, flushDeletes, renderHistory, showToast,
 });
@@ -237,4 +239,4 @@ initUpdateView({
 // 既に記録がある状態での起動時にも、永続化されていなければ要求する。
 getAllRecords()
   .then((records) => { if (records.length > 0) requestPersistentStorage(); })
-  .catch((error) => console.warn('履歴の有無を確認できませんでした', error));
+  .catch((error) => console.warn('記録の有無を確認できませんでした', error));

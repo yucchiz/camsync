@@ -1,4 +1,4 @@
-"""一時的なローカル配信と新規ブラウザで履歴・添付の往復を検証する。"""
+"""一時的なローカル配信と新規ブラウザで記録・添付の往復を検証する。"""
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -22,6 +22,7 @@ def exercise(page, url):
     page.click("#saveRecordBtn")
     expect(page.locator("#camLocation")).to_have_value("")
     page.click("#tab-history")
+    page.locator(".history-item").click()
     page.get_by_role("button", name="編集", exact=True).click()
     expect(page.locator("#attachmentList")).to_contain_text("添付ファイルはありません")
     pdf = b"%PDF-1.4\n%%EOF"
@@ -30,11 +31,15 @@ def exercise(page, url):
     })
     expect(page.locator("#attachmentList")).to_contain_text("sample.pdf")
     page.click("#editCancelBtn")
+    page.click("#filterBtn")
     page.check("#attachedOnly")
     page.fill("#historyQuery", "別棟")
     expect(page.locator("#historyList")).to_contain_text("条件に合う記録はありません")
+    page.click("#historyMenuBtn")
+    page.click("#backupOptionsBtn")
+    expect(page.locator("#includeAttachments")).to_be_checked()
     with page.expect_download() as download:
-        page.click("#archiveBtn")
+        page.click("#backupAllBtn")
     archive = download.value.path()
     page.fill("#historyQuery", "a棟 正面")
     items = page.locator(".history-item")
@@ -46,25 +51,33 @@ def exercise(page, url):
     expect(page.locator("#toast")).to_contain_text("破損")
     expect(page.locator("#restoreDialog")).to_be_hidden()
     expect(items).to_have_count(1)
+    page.click("#historyMenuBtn")
+    page.click("#backupOptionsBtn")
+    page.check('input[name="backupContents"]:not(#includeAttachments)')
     with page.expect_download() as download:
         page.click("#backupAllBtn")
     page.set_input_files("#restoreFileInput", download.value.path())
-    expect(page.locator("#restoreSummary")).to_contain_text("添付0件")
+    expect(page.locator("#restoreSummary")).to_contain_text("添付ファイル0件")
     page.click("#restoreCancelBtn")
+    page.click("#historyMenuBtn")
+    page.click("#manageRecordsBtn")
     page.click("#clearAllBtn")
+    expect(page.locator("#clearAllBtn")).to_be_hidden()
+    page.click("#closeManagementBtn")
     expect(items).to_have_count(0)
     for action in ["Merge", "Merge", "Replace"]:
         page.set_input_files("#restoreFileInput", archive)
-        expect(page.locator("#restoreSummary")).to_contain_text("添付1件")
+        expect(page.locator("#restoreSummary")).to_contain_text("添付ファイル1件")
         page.click("#restore" + action + "Btn")
         expect(page.locator("#restoreDialog")).to_be_hidden()
         expect(items).to_have_count(1)
-        expect(items).to_contain_text("添付ファイル：1件")
+        expect(items).to_contain_text("添付 1件")
     page.evaluate("async () => { await navigator.serviceWorker.ready; }")
     page.context.set_offline(True)
     page.reload()
     page.click("#tab-history")
     expect(items).to_have_count(1)
+    items.click()
     page.get_by_role("button", name="編集", exact=True).click()
     with page.expect_download() as download:
         page.locator("#attachmentList button", has_text="保存").click()

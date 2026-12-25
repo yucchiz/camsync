@@ -306,7 +306,7 @@ test('保存容量の不足はQUOTA_EXCEEDEDとして区別する', async () => 
     addAttachment(id, sampleAttachment(), options),
     (error) => error instanceof StorageError
       && error.code === 'QUOTA_EXCEEDED'
-      && /容量/.test(error.message)
+      && /容量.*記録/.test(error.message)
       && error.cause?.name === 'QuotaExceededError',
   );
   assert.equal(stores.get(ATTACHMENT_STORE_NAME).rows.size, 0);

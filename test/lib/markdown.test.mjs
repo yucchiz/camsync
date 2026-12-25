@@ -94,6 +94,7 @@ test('parseMarkdownRecord rejects duplicate and missing required labels', async 
 
 test('parseMarkdownRecord enforces the byte limit inside the parser', () => {
   const result = parseMarkdownRecord('a'.repeat(MAX_MARKDOWN_BYTES + 1));
+  assert.match(result.errors[0].message, /ファイル.*1 MiB/);
   assert.equal(result.ok, false);
   assert.equal(result.errors[0].code, 'markdown_too_large');
 });

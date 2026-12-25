@@ -30,7 +30,7 @@ test('バックアップ画面は操作を登録し、履歴の容量と保存�
   await el('restoreBackupBtn').click();
   assert.equal(click.mock.callCount(), 1);
   assert.match(el('historyCapacitySummary').textContent, /保存済み：0件/);
-  assert.equal(el('historyBackupStatus').textContent, '最終バックアップ：未実施');
+  assert.equal(el('historyBackupStatus').textContent, '最後のバックアップ：まだありません');
 });
 
 test('Markdown画面は入出力と重複確認の操作を登録する', async (t) => {

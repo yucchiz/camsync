@@ -1,8 +1,9 @@
 const CACHE_PREFIX = 'camsync-';
-const CACHE_NAME = 'camsync-v28';
+const CACHE_NAME = 'camsync-v29';
 // 更新案内と更新直後のお知らせに表示する、この版の主な更新内容（利用者向けに短く、5件まで）。
 const RELEASE_NOTES = [
-  'バックアップ復元時に記録と添付を対応付ける内部処理を整理しました',
+  '設置場所と誤差を一覧で確認し、タップして記録の詳細を見られるようになりました',
+  '取り込み・バックアップ・データ管理を記録一覧の右上にまとめました',
 ];
 const APP_SHELL = [
   './',
@@ -13,6 +14,7 @@ const APP_SHELL = [
   './views/backup-view.mjs',
   './views/calculator-view.mjs',
   './views/editor-view.mjs',
+  './views/history-menu.mjs',
   './views/history-view.mjs',
   './views/markdown-view.mjs',
   './views/time-calc-view.mjs',
